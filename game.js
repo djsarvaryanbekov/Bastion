@@ -19,6 +19,41 @@
     var MAX_ACTIVE_ENEMIES = 420;
     var MAX_ACTIVE_PROJECTILES = 900;
     var MAX_ASSAULT_RANGED_ESCORTS = 6;
+    // Waves: each swarm body hunts its own way. In a drone pack, cutters fly a collision course to where the ship
+    // will be, flankers swing out to its sides, chasers follow its trail. Shards keep their plain chase.
+    var SWARM_LEAD_SECONDS = 1.1;
+    var DRONE_CUTTER_SHARE = .4;
+    var DRONE_FLANKER_SHARE = .4;
+    // A flanker aims this far beside the ship while far away and straightens out on the way in, so near the ship,
+    // where the guns aim at it, it flies straight at it (sideways weaving made the guns miss).
+    var FLANK_WIDTH = 260;
+    var FLANK_FAR = 520;
+    var FLANK_CLOSE = 200;
+    // A scout closes in, stops within range for a moment, then dashes through where the ship is heading.
+    // The dash reaches past the trigger range, so it always crosses the ship's line.
+    var SCOUT_CHARGE_RANGE = 300;
+    var SCOUT_WINDUP = .5;
+    var SCOUT_BRAKE = 14;
+    var SCOUT_DASH_SPEED = 430;
+    var SCOUT_DASH_TIME = .85;
+    var SCOUT_DASH_LEAD = .8;
+    var SCOUT_RECOVER = .6;
+    var SCOUT_RECOVER_STEER = 3;
+    // Off screen, enemies speed up to a little above the ship's current speed, so a fleeing ship cannot leave the
+    // swarm behind, while a ship standing still is approached at the enemies' own pace. On screen everything keeps
+    // its own speed and stays readable.
+    var CATCH_UP_SPEED_RATIO = 1.2;
+    var CATCH_UP_RAMP = 220;
+    // Ambient packs and squads come from ahead of a moving ship this often, so it meets them instead of fleeing.
+    var FORWARD_SPAWN_CHANCE = .65;
+    var FORWARD_SPAWN_SPREAD = 2.4;
+    var FORWARD_SPAWN_MIN_SPEED = 60;
+    // Once spawns stop, a Hunter turns this much tighter so it cannot circle out of reach and stall the wave.
+    var SWEEP_TURN_BOOST = 3;
+    var SHIP_TOP_SPEED = 230;
+    // A body that breaks on the hull pays its Matter in full once the ship flies at this share of its top speed.
+    // A ship left standing still earns nothing from it, so leaving the controls alone stays a losing plan.
+    var RAM_SALVAGE_FULL_SPEED = .5;
     var HEAVY_RANGED_ESCORT_START = 480;
     var ADDITIONAL_COPY_COST_SCALE = 1.20;
     var KILL_BURST_COLOR = "#ffdfae";
@@ -41,6 +76,8 @@
     var fireVfx = window.DriftFireVfx;
     var COLD_DETAIL_BUDGETS = [32, 16, 0];
     var coldVfx = window.DriftColdVfx;
+    var swarmLightningApi = window.DriftSwarmLightning || null;
+    var swarmLightningVfx = window.DriftSwarmLightningVfx || null;
     var SIMPLE_PROJECTILE_RENDER_BUDGETS = [180, 120, 80];
     var SAVE_VERSION = 10;
     var SAVE_KEY = "drift-bastion-save-v2";
@@ -213,9 +250,19 @@
         damageReduction: .12,
         summary: tr("Protects the surrounding 3×3 area."),
         description: tr("The eight surrounding tiles take 12% less hull damage, up to 48%. Does not protect itself.")
+      },
+      // Evolutions are separate modules: an epic card grants one once the module in evolvesFrom is fully upgraded.
+      // They cost nothing, have no upgrade tree of their own and share that module's family cards.
+      swarmArc: {
+        id: "swarmArc", name: tr("Tempest Emitter"), glyph: "Z", color: "#70ffc2", evolvesFrom: "arc",
+        baseCost: 0, scale: 1, hp: 60, mass: 1.15,
+        range: 350, cooldown: 1.5, damage: 22, contactGap: 30, leapRange: 220,
+        summary: tr("Lightning runs through everyone nearby."),
+        description: tr("Strikes the nearest enemy and runs on to everyone close to it. No jump limit, no damage loss.")
       }
     };
 
+    var EVOLUTION_TYPES = ["swarmArc"];
     var WEAPON_TYPES = ["cannon", "laser", "missile", "scatter", "arc", "rail", "flak", "pulse", "cryo", "mine", "ember", "gravity"];
     // Mines need room and timing to matter, so they stay an in-run purchase.
     var START_WEAPONS = WEAPON_TYPES.slice();
@@ -228,8 +275,8 @@
     ];
 
     var ENEMY_DEFS = {
-      scout: { name: tr("Scout"), hp: 12, speed: 132, radius: 12, halfLength: 14, halfWidth: 10, damage: 4, reward: 1, color: "#ff4f67", sides: 20, directChase: true },
-      drone: { name: tr("Swarm Drone"), hp: 9, speed: 165, radius: 8, halfLength: 10, halfWidth: 7, damage: 3, reward: 1, color: "#ff5e75", sides: 0, directChase: true },
+      scout: { name: tr("Scout"), hp: 12, speed: 132, radius: 12, halfLength: 14, halfWidth: 10, damage: 4, reward: 1, color: "#ff4f67", sides: 20, directChase: true, hunt: "charge" },
+      drone: { name: tr("Swarm Drone"), hp: 9, speed: 165, radius: 8, halfLength: 10, halfWidth: 7, damage: 3, reward: 1, color: "#ff5e75", sides: 0, directChase: true, hunt: "pack" },
       hunter: { name: tr("Hunter"), hp: 22, speed: 250, radius: 11, halfLength: 15, halfWidth: 8, damage: 7, reward: 2, color: "#ff9b55", sides: 3, turnRate: .48 },
       raptor: { name: tr("Raptor"), hp: 48, speed: 340, radius: 14, halfLength: 18, halfWidth: 10, damage: 16, reward: 4, color: "#ff3ea5", sides: 3, turnRate: .22 },
       orbiter: { name: tr("Orbiter"), hp: 34, speed: 118, radius: 13, halfLength: 14, halfWidth: 14, damage: 9, reward: 2, color: "#54dfff", sides: 4 },
@@ -280,10 +327,69 @@
     var SURVIVAL_BOSS_TIMES = [120, 330, 570];
     var BOSS_RECOVERY_SECONDS = 8;
     var BOSS_BASE_HP = 3200;
-    var SURVIVAL_BOSS_HP = [BOSS_BASE_HP, 16000, 42000];
+    var SURVIVAL_BOSS_HP = [BOSS_BASE_HP, 16000, 56000];
+    // Boss threat grows with every boss already defeated: damage without a nearby ceiling, speed only a little.
+    var BOSS_BASE_DAMAGE = 26;
+    var BOSS_DAMAGE_PER_ENCOUNTER = .45;
+    var BOSS_DAMAGE_SCALE_CAP = 5;
+    var BOSS_SPEED_PER_ENCOUNTER = 4;
+    var BOSS_SPEED_ENCOUNTER_CAP = 6;
+    // How quickly a boss changes course (per second); higher reads as an alert hunter instead of a drifting hulk.
+    var BOSS_STEERING_RESPONSE = 3;
+    var BOSS_ATTACK_RANGE = 520;
+    var BOSS_PHASE_TWO_HP = .5;
+    var BOSS_AIMED_SHOT_SPEED = 400;
+    var BOSS_RADIAL_DAMAGE_FACTOR = .7;
+    // Each boss keeps its own distance, pace and shot speed, so the three fights ask for different flying.
+    // strafeSpeed is how fast it circles the ship while holding its range; windup is the warning before a
+    // volley, cooldown the pause after it. Fan values belong to bosses with an aimed volley, ring values to
+    // bosses with a ring volley (ringShots grows by ringShotsStep every ringShotsEvery bosses, up to ringShotsMax).
+    var BOSS_VARIANTS = {
+      ring: { speed: 140, strafeSpeed: 35, preferredRange: 205, windup: .8, phaseTwoWindup: .8, cooldown: 1.1, phaseTwoCooldown: 1.1,
+        fanShots: 3, phaseTwoFanShots: 5, fanSpread: .2, radialShotSpeed: 240, ringShots: 8, ringShotsStep: 2, ringShotsEvery: 1, ringShotsMax: 18 },
+      pursuer: { speed: 180, strafeSpeed: 80, preferredRange: 175, windup: .8, phaseTwoWindup: .8, cooldown: 1.2, phaseTwoCooldown: 1.2,
+        fanShots: 5, phaseTwoFanShots: 5, fanSpread: .18 },
+      storm: { speed: 155, strafeSpeed: 50, preferredRange: 310, windup: 1, phaseTwoWindup: 1.25, cooldown: 1, phaseTwoCooldown: .9,
+        radialShotSpeed: 250, ringShots: 16, ringShotsStep: 2, ringShotsEvery: 3, ringShotsMax: 22 }
+    };
+    // An aimed volley is locked this share of the way toward where the ship will be when the shots arrive, so
+    // flying straight on gets hit and a change of course gets clear. The dash keeps the gentler lead in
+    // BOSS_DASH_LEAD_SECONDS: a ship that simply keeps moving across its line is missed.
+    var BOSS_AIM_LEAD_SHARE = .65;
+    var BOSS_AIM_LEAD_CAP = 1.1;
+    var BOSS_DASH_LEAD_SECONDS = .4;
+    // Storm keeps this many lanes open on each side of its gap's centre line.
+    var BOSS_STORM_GAP_LANES = 2;
+    // After its opening volley Storm opens the gap this many lanes to one side of the ship, alternating sides.
+    // A whole number puts a bullet lane exactly on the ship, so staying put is never safe.
+    var BOSS_STORM_GAP_SIDESTEP_LANES = 3;
+    // Phase two walks the gap around the boss by this much per volley.
+    var BOSS_STORM_GAP_MARCH = Math.PI / 3;
+    // Pursuer dash. Its reach (speed × duration) exceeds the trigger range, so a dash always crosses the
+    // spot it was aimed at; the telegraphed corridor is drawn from the same two numbers.
+    var BOSS_DASH_SPEED = 640;
+    var BOSS_DASH_DURATION = .8;
+    var BOSS_DASH_WINDUP = 1;
+    var BOSS_DASH_TRIGGER_RANGE = 470;
+    var BOSS_DASH_COOLDOWN = 1.5;
+    var BOSS_DASH_CONTACT_FACTOR = 2;
+    // Share of the dash speed kept when it ends, so the boss skids to a stop near the end of its corridor.
+    var BOSS_DASH_EXIT_SPEED_FACTOR = .25;
+    // Phase two chains a second, re-aimed dash on a shorter warning.
+    var BOSS_DASH_CHAIN_WINDUP = .8;
+    // The first module a dash touches takes this multiple of the boss's damage at once, and the ship is shoved along.
+    var BOSS_RAM_DAMAGE_FACTOR = 2;
+    var BOSS_RAM_SHOVE = 170;
+    // Phase two of a ring volley: a second ring follows between the lanes of the first.
+    var BOSS_ECHO_DELAY = .4;
+    var BOSS_ECHO_LANE_OFFSET = .5;
+
+    function isEvolution(type) {
+      return EVOLUTION_TYPES.indexOf(type) >= 0;
+    }
 
     function isWeaponType(type) {
-      return WEAPON_TYPES.indexOf(type) >= 0;
+      return WEAPON_TYPES.indexOf(type) >= 0 || isEvolution(type);
     }
 
     function isStarterWeapon(type) {
@@ -398,7 +504,8 @@
       "milestoneOverlay", "milestoneReward", "finishSurvivalButton", "continueSurvivalButton",
       "corePicker",
       "replayOnboardingButton", "debugToolsToggle", "resetProgressButton", "resetProgressConfirm",
-      "confirmResetProgress", "cancelResetProgress", "progressActionStatus", "resetProgressMessage", "startTrainingButton"
+      "confirmResetProgress", "cancelResetProgress", "progressActionStatus", "resetProgressMessage", "startTrainingButton",
+      "saveCodeStatus", "copySaveCodeButton", "loadSaveCodeButton", "saveCodeRow", "saveCodeInput", "applySaveCodeButton"
     ].forEach(function (id) { ui[id] = document.getElementById(id); });
 
     function clamp(value, min, max) {
@@ -734,9 +841,18 @@
     var mouseInput = { active: false, pointerId: null, x: 0, y: 0 };
     var selectedHangarModule = "cannon";
     var newModuleBadges = new Set();
-    var dpr = 1;
-    var viewWidth = innerWidth;
-    var viewHeight = innerHeight;
+    // World, HUD and menus share one fixed stage that CSS scales to the window as a whole. Every window
+    // size therefore shows the same view, and the UI can never drift out of proportion with the game.
+    // The stage is 1280×720: the view the game has been played and tuned at (a 1080p screen at 150% scaling).
+    var STAGE_ASPECT_X = 16;
+    var STAGE_ASPECT_Y = 9;
+    var STAGE_UNITS_PER_ASPECT_STEP = 80;
+    var viewWidth = STAGE_ASPECT_X * STAGE_UNITS_PER_ASPECT_STEP;
+    var viewHeight = STAGE_ASPECT_Y * STAGE_UNITS_PER_ASPECT_STEP;
+    // Window (CSS) pixels per stage unit.
+    var stageScale = 1;
+    // Canvas backing-store pixels per stage unit.
+    var renderScale = 1;
     var stars = [];
     var backgroundGradient = null;
 
@@ -745,6 +861,7 @@
     }
 
     function moduleAvailable(type) {
+      if (isEvolution(type)) return Boolean(game && game.pendingModules && game.pendingModules[type] > 0);
       if (game && game.testRange) return Boolean(MODULES[type]);
       return game && game.training ? ["cannon", "armor", "shield"].indexOf(type) >= 0 : progression.isUnlocked(save.progression, type);
     }
@@ -918,19 +1035,42 @@
       }
     }
 
+    // Fits the stage into the window and publishes its placement to CSS (see #pcViewport).
+    function fitStageToWindow() {
+      var devicePixelRatio = window.devicePixelRatio || 1;
+      var windowPixelsWide = Math.floor(innerWidth * devicePixelRatio);
+      var windowPixelsHigh = Math.floor(innerHeight * devicePixelRatio);
+      // A whole number of 16×9 device-pixel steps keeps the canvas mapped 1:1 onto the screen, so it
+      // stays sharp in any window instead of being resampled at a fractional size or offset.
+      var aspectSteps = Math.max(1, Math.floor(Math.min(windowPixelsWide / STAGE_ASPECT_X, windowPixelsHigh / STAGE_ASPECT_Y)));
+      var stagePixelsWide = aspectSteps * STAGE_ASPECT_X;
+      var stagePixelsHigh = aspectSteps * STAGE_ASPECT_Y;
+      stageScale = stagePixelsWide / devicePixelRatio / viewWidth;
+      var rootStyle = document.documentElement.style;
+      rootStyle.setProperty("--stage-width", viewWidth + "px");
+      rootStyle.setProperty("--stage-height", viewHeight + "px");
+      rootStyle.setProperty("--stage-scale", String(stageScale));
+      rootStyle.setProperty("--stage-left", Math.max(0, Math.floor((windowPixelsWide - stagePixelsWide) / 2)) / devicePixelRatio + "px");
+      rootStyle.setProperty("--stage-top", Math.max(0, Math.floor((windowPixelsHigh - stagePixelsHigh) / 2)) / devicePixelRatio + "px");
+    }
+
+    // Pointer events arrive in window pixels; anything placed or measured on the stage needs stage units.
+    function stageLength(windowPixels) {
+      return windowPixels / stageScale;
+    }
+
     function resize() {
       // Resizing clears the canvas, so the frame under the Build screen must be drawn again.
       drawnUnderBuild = false;
+      fitStageToWindow();
       var qualityTier = currentQualityTier();
-      dpr = Math.min(qualityTier > 1 ? 1 : (qualityTier > 0 ? 1.25 : 1.5), window.devicePixelRatio || 1);
-      var viewport = document.getElementById("pcViewport");
-      viewWidth = viewport ? viewport.clientWidth : innerWidth;
-      viewHeight = viewport ? viewport.clientHeight : innerHeight;
-      canvas.width = Math.floor(viewWidth * dpr);
-      canvas.height = Math.floor(viewHeight * dpr);
+      var pixelRatio = Math.min(qualityTier > 1 ? 1 : (qualityTier > 0 ? 1.25 : 1.5), window.devicePixelRatio || 1);
+      renderScale = pixelRatio * stageScale;
+      canvas.width = Math.round(viewWidth * renderScale);
+      canvas.height = Math.round(viewHeight * renderScale);
       canvas.style.width = viewWidth + "px";
       canvas.style.height = viewHeight + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
       backgroundGradient = ctx.createRadialGradient(
         viewWidth * .5, viewHeight * .45, 0,
         viewWidth * .5, viewHeight * .45, Math.max(viewWidth, viewHeight) * .75
@@ -990,7 +1130,7 @@
     }
 
     function modulePrice(type) {
-      if (game && game.testRange) return 0;
+      if (isEvolution(type) || (game && game.testRange)) return 0;
       var def = MODULES[type];
       var copies = installedModuleCopies(type);
       // Keep the first two copies accessible; larger fleets require more investment.
@@ -1001,6 +1141,7 @@
     }
 
     function moduleCategory(type) {
+      if (isEvolution(type)) return "evolution";
       if (WEAPON_TYPES.indexOf(type) >= 0) return "weapon";
       if (type === "armor" || type === "bulkhead") return "structure";
       return "system";
@@ -1052,6 +1193,7 @@
         laser: '<path d="m0-6 9 8-9 9-9-9ZM0-6v-9M-5-12H5"/>',
         missile: '<path d="M-5 8V-6L0-13 5-6V8ZM-5 4-10 11H10L5 4"/>',
         arc: '<path d="M3-13-7 0H1L-3 13 8-2H0Z"/>',
+        swarmArc: '<path d="M1-13-6-2H0L-2 5 5-5H0ZM-7 4-12 12M7 4 12 12M-2 8V14"/>',
         rail: '<path d="M-8 10H8V-1H-8ZM-3-1v-14M3-1v-14M-6-12H6"/>',
         flak: '<rect x="-9" y="-1" width="18" height="12"/><path d="M-5-1v-12M5-1v-12M-8-13h6M2-13h6"/>',
         pulse: '<circle r="5"/><circle r="12"/><path d="M0-15v4M0 11v4M-15 0h4M11 0h4"/>',
@@ -1433,6 +1575,11 @@
       startingCore.hp = startingCore.maxHp;
       this.purchasedCounts = {};
       Object.keys(MODULES).forEach(function (type) { this.purchasedCounts[type] = 0; }, this);
+      // Modules the player owns but has not attached yet: { type: copies }. Only evolution cards grant them.
+      this.pendingModules = {};
+      this.declinedEvolutions = [];
+      // Slay the Spire's hidden rare offset, carried from hand to hand through the run (cards.deal).
+      this.rareOffset = cardsApi ? cardsApi.RARE_OFFSET_START : 0;
       (this.training ? new Map([["0,-1", "cannon"]]) : starterTiles).forEach(function (type, key) {
         var coord = parseKey(key);
         this.ship.tiles.set(key, makeTile(type, coord.x, coord.y, false, this.training ? 1 : this.coreDef.moduleHpMultiplier, this.training));
@@ -1465,6 +1612,7 @@
       this.camera = { x: 0, y: 0, shakeX: 0, shakeY: 0, zoom: 1, targetZoom: 1 };
       this.boss = null;
       this.bossSpawned = false;
+      this.bossSupportSent = 0;
       this.bossWarningShown = false;
       this.pendingBossAngle = null;
       this.bossDefeated = false;
@@ -1511,7 +1659,7 @@
     // Card modifiers apply only in Waves; Endless and every existing check see unmodified definitions.
     Game.prototype.resolveWeaponDefinition = function (type) {
       var def = runUpgrades.resolve(MODULES[type], this.upgrades[type]);
-      return this.mode === "waves" && cardsApi ? cardsApi.applyDefinition(type, def, this.cardMods) : def;
+      return this.mode === "waves" && cardsApi ? cardsApi.applyDefinition(def.evolvesFrom || type, def, this.cardMods) : def;
     };
 
     Game.prototype.cardMod = function (key) {
@@ -1628,6 +1776,7 @@
       if (!this.cardMod("grayMarket")) return;
       var tuning = cardsApi.TUNING;
       Object.keys(MODULES).forEach(function (type) {
+        if (isEvolution(type)) return;
         this.priceFactors[type] = Math.round((tuning.marketMin + Math.random() * (tuning.marketMax - tuning.marketMin)) * 10) / 10;
       }, this);
     };
@@ -1765,6 +1914,15 @@
       enemy.phaseOffset = Math.random() * TAU;
       enemy.turnRate = def.turnRate || 0;
       enemy.directChase = Boolean(def.directChase);
+      enemy.hunt = this.mode === "waves" ? def.hunt || null : null;
+      // Enemies come from a pool: a reused scout must not resume its previous dash.
+      enemy.chargeState = null;
+      enemy.chargeTimer = 0;
+      if (enemy.hunt === "pack") {
+        var roleRoll = Math.random();
+        enemy.huntRole = roleRoll < DRONE_CUTTER_SHARE ? "cut" : (roleRoll < DRONE_CUTTER_SHARE + DRONE_FLANKER_SHARE ? "flank" : "chase");
+        enemy.flankSide = roleRoll < DRONE_CUTTER_SHARE + DRONE_FLANKER_SHARE / 2 ? -1 : 1;
+      }
       var initialFacing = this.ship
         ? Math.atan2(this.ship.y - y, this.ship.x - x)
         : 0;
@@ -1846,12 +2004,24 @@
       return Math.sqrt(halfWidth * halfWidth + halfHeight * halfHeight) + (margin || 120);
     };
 
+    // Waves: packs and squads mostly come from ahead of a moving ship, so it meets them instead of leaving them
+    // behind; a course change still opens an escape, and a ship standing still is approached from anywhere.
+    Game.prototype.arrivalAngle = function () {
+      var vx = this.ship.vx || 0, vy = this.ship.vy || 0;
+      if (Math.hypot(vx, vy) > FORWARD_SPAWN_MIN_SPEED && Math.random() < FORWARD_SPAWN_CHANCE) {
+        return Math.atan2(vy, vx) + (Math.random() - .5) * FORWARD_SPAWN_SPREAD;
+      }
+      return Math.random() * TAU;
+    };
+
     Game.prototype.spawnAmbientPack = function (phase) {
       phase = phase || this.currentEnemyPhase();
       var packetSize = Math.min(phase.packetSize + this.endlessPressureStep(), MAX_ACTIVE_ENEMIES - this.enemies.length);
       if (packetSize <= 0) return;
       var angle = Math.random() * TAU;
-      if (this.pressureClock() >= 90 && Math.hypot(this.ship.vx || 0, this.ship.vy || 0) > 80 && Math.random() < .5) {
+      if (this.mode === "waves") {
+        angle = this.arrivalAngle();
+      } else if (this.pressureClock() >= 90 && Math.hypot(this.ship.vx || 0, this.ship.vy || 0) > 80 && Math.random() < .5) {
         // Offscreen packs can approach the flight path; a course change still opens an escape.
         angle = Math.atan2(this.ship.vy, this.ship.vx) + (Math.random() - .5) * 1.6;
       }
@@ -1900,14 +2070,14 @@
         var requestedMembers = openingWave ? (group === 0 ? 8 : (group === 1 ? 16 : 20)) : (heavy ? Math.ceil(squadSize * .65) : squadSize);
         var members = Math.min(available, requestedMembers);
         // One shared origin keeps each formation cohesive while its approach direction varies.
-        var sideAngle = Math.random() * TAU;
+        var sideAngle = this.mode === "waves" ? this.arrivalAngle() : Math.random() * TAU;
         if (openingWave) {
           var onRight = (group % 2 === 0 ? openingSide : -openingSide) > 0;
           sideAngle = onRight ? openingCorner : -Math.PI - openingCorner;
         }
         var spawnDistance = openingWave
           ? Math.max(260, this.offscreenSpawnDistance(sideAngle, -55 + group * 240))
-          : this.offscreenRingDistance(140 + Math.random() * 45);
+          : (this.mode === "waves" ? this.offscreenSpawnDistance(sideAngle, 110 + Math.random() * 45) : this.offscreenRingDistance(140 + Math.random() * 45));
         var outward = { x: Math.cos(sideAngle), y: Math.sin(sideAngle) };
         var sideLateral = { x: -outward.y, y: outward.x };
         var formation = openingWave ? "ring" : (heavy ? "block" : formations[Math.floor(Math.random() * formations.length)]);
@@ -1984,6 +2154,7 @@
       if (this.training && !this.testRange) return;
       if (this.finished || (this.boss && !this.boss.dead)) return;
       this.bossSpawned = true;
+      this.bossSupportSent = 0;
       var angle = this.pendingBossAngle === null
         ? Math.floor(Math.random() * 4) * Math.PI / 2 + (Math.random() - .5) * .18
         : this.pendingBossAngle;
@@ -1997,7 +2168,8 @@
         : Math.min(100000000, Math.round(SURVIVAL_BOSS_HP[SURVIVAL_BOSS_HP.length - 1] *
           (1 + endlessEncounter * .65 + endlessEncounter * endlessEncounter * .12)));
       if (this.mode === "waves" && waves.isFinalWave(this.wave)) hp = Math.round(hp * WAVE_FINAL_BOSS_HP_SCALE);
-      var attackDamage = 18 * Math.min(4, 1 + encounterLevel * .08);
+      var tuning = BOSS_VARIANTS[variant];
+      var attackDamage = BOSS_BASE_DAMAGE * Math.min(BOSS_DAMAGE_SCALE_CAP, 1 + encounterLevel * BOSS_DAMAGE_PER_ENCOUNTER);
       this.compactEnemies();
       // The boss has one reserved slot; existing living enemies stay in the arena.
       var boss = {
@@ -2007,17 +2179,17 @@
         y: this.ship.y + Math.sin(angle) * 620,
         vx: 0, vy: 0,
         hp: hp, maxHp: hp,
-        speed: 105 + Math.min(encounterLevel, 5) * 3,
+        speed: tuning.speed + Math.min(encounterLevel, BOSS_SPEED_ENCOUNTER_CAP) * BOSS_SPEED_PER_ENCOUNTER,
         radius: 72,
         damage: attackDamage,
         reward: 45 + Math.min(encounterLevel, 5) * 15,
         encounter: (this.bossesDefeated || 0) + 1,
         shotDamage: attackDamage,
-        shotCount: variant === "storm" ? 12 + Math.min(6, Math.floor(encounterLevel / 3) * 2) : 8 + Math.min(encounterLevel, 4),
+        shotCount: tuning.ringShots ? Math.min(tuning.ringShotsMax, tuning.ringShots + Math.floor(encounterLevel / tuning.ringShotsEvery) * tuning.ringShotsStep) : 0,
         variant: variant,
         displayName: [tr("Siege Ring"), tr("Pursuer"), tr("Storm Ring")][variantIndex],
-        fanShotCount: variant === "pursuer" ? 5 : 3,
-        fanSpread: variant === "pursuer" ? .18 : .2,
+        fanShotCount: tuning.fanShots || 0,
+        fanSpread: tuning.fanSpread || 0,
         color: ["#ff637c", "#ff9b55", "#a987ff"][variantIndex],
         sides: variant === "pursuer" ? 3 : (variant === "storm" ? 8 : 12),
         combatPhase: 1,
@@ -2033,8 +2205,11 @@
         chargeAimX: 0,
         chargeAimY: 0,
         chargeTimer: 0,
-        chargeSpeed: 320,
-        chargeDuration: .9,
+        chargeSpeed: BOSS_DASH_SPEED,
+        chargeDuration: BOSS_DASH_DURATION,
+        chainedDashes: 0,
+        ramLanded: false,
+        echoTimer: 0,
         rotation: 0,
         hitFlash: 0,
         pendingDamageNumber: 0,
@@ -2063,7 +2238,8 @@
       var mass = handling.mass;
       var massFactor = clamp(1 / (1 + .035 * Math.max(0, mass - 4)), .52, 1);
       var drive = this.driveMultiplier();
-      var maxSpeed = 230 * massFactor * drive;
+      var maxSpeed = SHIP_TOP_SPEED * massFactor * drive;
+      this.shipTopSpeed = maxSpeed;
       var acceleration = 430 * massFactor * drive;
       var turnRate = 2.45 * clamp(massFactor + .08, .58, 1) * drive * handling.turnMultiplier;
       var turnResponse = 10 * handling.responseMultiplier;
@@ -2464,10 +2640,15 @@
       if (!this.bossSpawned && this.elapsed >= bossTime) {
         this.spawnBoss();
       }
+      if (this.mode === "waves" && this.bossSpawned) {
+        this.updateBossSupport();
+        return;
+      }
       // Boss entry gives room to dodge; leaving it alive must not suppress the swarm indefinitely.
       var bossPressure = .6;
       var pressureRate = this.bossSpawned ? bossPressure : this.elapsed < (this.recoveryUntil || 0) ? .3 :
         (this.bossWarningShown ? .5 : 1);
+      if (this.mode === "waves") pressureRate *= waves.spawnRate(this.wave);
       var phase = this.currentEnemyPhase();
       this.ambientSpawnClock -= dt * pressureRate;
       if (this.ambientSpawnClock <= 0) {
@@ -2480,6 +2661,19 @@
       if (this.assaultClock <= 0) {
         this.spawnAssaultWave(false);
         this.assaultClock = Math.max(10, phase.assaultInterval - this.endlessPressureStep() * .4) / phase.directions * (.85 + Math.random() * .3);
+      }
+    };
+
+    // Waves: a living boss gets no stream of support. Each time its HP falls past the next mark, one push arrives.
+    Game.prototype.updateBossSupport = function () {
+      var boss = this.boss;
+      var support = waves.bossSupport(this.wave);
+      if (!boss || boss.dead || this.bossSupportSent >= support.marks.length) return;
+      if (boss.hp > boss.maxHp * support.marks[this.bossSupportSent]) return;
+      this.bossSupportSent += 1;
+      for (var squad = 0; squad < support.squads; squad += 1) this.spawnAssaultWave(false);
+      if (playtestTelemetry && this === game) {
+        playtestTelemetry.event("boss_support", this.elapsed, { push: this.bossSupportSent, bossHp: Math.round(boss.hp), enemies: this.livingEnemyCount() });
       }
     };
 
@@ -2653,6 +2847,12 @@
     }
 
     Game.prototype.updateEnemies = function (dt) {
+      // Waves only: Endless keeps its own tuned pursuit (tools/enemy-pressure-check.js).
+      var smartSwarm = this.mode === "waves";
+      // A ship that lost every weapon could otherwise outfly the swarm forever and never end the wave,
+      // so then the swarm keeps pace with it on screen too.
+      var unarmed = smartSwarm && !this.shipHasWeapon();
+      var catchUpBase = smartSwarm ? Math.hypot(this.ship.vx || 0, this.ship.vy || 0) * CATCH_UP_SPEED_RATIO : 0;
       var steering45 = 1 - Math.exp(-4.5 * dt);
       var steering3 = 1 - Math.exp(-3 * dt);
       var steering5 = 1 - Math.exp(-5 * dt);
@@ -2676,6 +2876,12 @@
         enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
         if (enemy.slowTimer <= 0) enemy.slowFactor = 1;
         var effectiveSpeed = this.elapsed < (enemy.freezeUntil || 0) ? 0 : enemy.speed * enemy.slowFactor;
+        // Turning hunters are already faster than the ship; a boost would only widen their circles.
+        var offscreen = !smartSwarm || enemy.turnRate > 0 ? 0 : (unarmed ? 1 : this.offscreenRamp(enemy));
+        if (offscreen > 0 && effectiveSpeed > 0) {
+          var catchUpSpeed = catchUpBase * enemy.slowFactor;
+          effectiveSpeed = lerp(effectiveSpeed, Math.max(effectiveSpeed, catchUpSpeed), offscreen);
+        }
         if (enemy.type === "orbiter") {
           var orbitStrength = dist > 115 ? .82 : .28;
           var radialStrength = dist > 210 ? .58 : .92;
@@ -2723,10 +2929,14 @@
             ? Math.atan2(enemy.vy, enemy.vx)
             : desiredHeading;
           var headingDelta = Math.atan2(Math.sin(desiredHeading - currentHeading), Math.cos(desiredHeading - currentHeading));
-          var maxTurn = enemy.turnRate * dt;
+          var maxTurn = enemy.turnRate * (this.wavePhase === "sweep" ? SWEEP_TURN_BOOST : 1) * dt;
           currentHeading += clamp(headingDelta, -maxTurn, maxTurn);
           enemy.vx = Math.cos(currentHeading) * effectiveSpeed;
           enemy.vy = Math.sin(currentHeading) * effectiveSpeed;
+        } else if (enemy.hunt === "charge") {
+          this.steerScout(enemy, dx, dy, dist, effectiveSpeed, dt);
+        } else if (enemy.hunt === "pack") {
+          this.steerPackDrone(enemy, dx, dy, dist, effectiveSpeed);
         } else if (enemy.directChase) {
           enemy.vx = nx * effectiveSpeed;
           enemy.vy = ny * effectiveSpeed;
@@ -2752,6 +2962,9 @@
         if (hitKey) {
           if (enemy.type === "bomber") this.explodeBomberOnShip(enemy, hitKey);
           else this.applyDamageToTile(hitKey, enemy.damage);
+          // Smarter bodies reach the hull far more often; the hit itself is the price, the Matter still counts.
+          var salvage = smartSwarm ? clamp(Math.hypot(this.ship.vx || 0, this.ship.vy || 0) / ((this.shipTopSpeed || SHIP_TOP_SPEED) * RAM_SALVAGE_FULL_SPEED), 0, 1) : 0;
+          if (salvage > 0) this.matter += enemy.reward * this.matterIncomeMultiplier() * salvage;
           enemy.dead = true;
           this.burst(enemy.x, enemy.y, enemy.color, 8, 80);
           audio.tone(110, .1, .025, "sawtooth", -35);
@@ -2764,6 +2977,87 @@
         this.separationClock = this.enemies.length > 220 ? .05 : (1 / 30);
       }
       this.compactEnemies();
+    };
+
+    Game.prototype.shipHasWeapon = function () {
+      var armed = false;
+      this.ship.tiles.forEach(function (tile) { if (isWeaponType(tile.type)) armed = true; });
+      return armed;
+    };
+
+    // 0 while the enemy is on screen, rising to 1 over CATCH_UP_RAMP beyond the edge.
+    Game.prototype.offscreenRamp = function (enemy) {
+      var camera = this.camera;
+      if (!camera) return 0;
+      var zoom = Math.max(.35, camera.zoom || 1);
+      var beyond = Math.max(Math.abs(enemy.x - camera.x) - viewWidth / (2 * zoom), Math.abs(enemy.y - camera.y) - viewHeight / (2 * zoom));
+      return beyond <= 0 ? 0 : Math.min(1, beyond / CATCH_UP_RAMP);
+    };
+
+    // Flies at `speed` toward where the ship will be when the enemy gets there (lead capped at maxLead),
+    // shifted `swing` units to the side of that line.
+    Game.prototype.steerOnCollisionCourse = function (enemy, dx, dy, dist, speed, maxLead, swing) {
+      var lead = Math.min(maxLead, dist / Math.max(1, speed));
+      var aimX = dx + (this.ship.vx || 0) * lead;
+      var aimY = dy + (this.ship.vy || 0) * lead;
+      if (swing && dist > 1) {
+        aimX -= dy / dist * swing;
+        aimY += dx / dist * swing;
+      }
+      var aimLength = Math.max(1, Math.sqrt(aimX * aimX + aimY * aimY));
+      enemy.vx = aimX / aimLength * speed;
+      enemy.vy = aimY / aimLength * speed;
+    };
+
+    Game.prototype.steerPackDrone = function (enemy, dx, dy, dist, speed) {
+      if (enemy.huntRole === "chase") {
+        enemy.vx = dx / Math.max(1, dist) * speed;
+        enemy.vy = dy / Math.max(1, dist) * speed;
+        return;
+      }
+      var swing = enemy.huntRole === "flank"
+        ? FLANK_WIDTH * enemy.flankSide * clamp((dist - FLANK_CLOSE) / (FLANK_FAR - FLANK_CLOSE), 0, 1)
+        : 0;
+      this.steerOnCollisionCourse(enemy, dx, dy, dist, speed, SWARM_LEAD_SECONDS, swing);
+    };
+
+    // Holding course through the stop gets the ship rammed; a change of course in the pause makes the dash miss.
+    Game.prototype.steerScout = function (enemy, dx, dy, dist, speed, dt) {
+      enemy.chargeTimer = (enemy.chargeTimer || 0) - dt;
+      var state = enemy.chargeState || "approach";
+      if (state === "approach" && dist <= SCOUT_CHARGE_RANGE && this.offscreenRamp(enemy) === 0) {
+        state = "windup";
+        enemy.chargeTimer = SCOUT_WINDUP;
+      } else if (state === "windup" && enemy.chargeTimer <= 0) {
+        this.steerOnCollisionCourse(enemy, dx, dy, dist, SCOUT_DASH_SPEED, SCOUT_DASH_LEAD, 0);
+        enemy.chargeDirX = enemy.vx / SCOUT_DASH_SPEED;
+        enemy.chargeDirY = enemy.vy / SCOUT_DASH_SPEED;
+        state = "dash";
+        enemy.chargeTimer = SCOUT_DASH_TIME;
+      } else if (state === "dash" && enemy.chargeTimer <= 0) {
+        state = "recover";
+        enemy.chargeTimer = SCOUT_RECOVER;
+      } else if (state === "recover" && enemy.chargeTimer <= 0) {
+        state = "approach";
+      }
+      enemy.chargeState = state;
+      if (state === "approach") {
+        this.steerOnCollisionCourse(enemy, dx, dy, dist, speed, SWARM_LEAD_SECONDS, 0);
+      } else if (state === "windup") {
+        // The stop itself is the only warning: no marks on screen.
+        var brake = 1 - Math.exp(-SCOUT_BRAKE * dt);
+        enemy.vx -= enemy.vx * brake;
+        enemy.vy -= enemy.vy * brake;
+        enemy.rotation = Math.atan2(dy, dx);
+      } else if (state === "dash") {
+        enemy.vx = enemy.chargeDirX * SCOUT_DASH_SPEED * enemy.slowFactor;
+        enemy.vy = enemy.chargeDirY * SCOUT_DASH_SPEED * enemy.slowFactor;
+      } else {
+        // Skids out of the dash and swings back toward the ship.
+        var settle = 1 - Math.exp(-SCOUT_RECOVER_STEER * dt);
+        enemy.vx += (dx / Math.max(1, dist) * speed - enemy.vx) * settle;
+        enemy.vy += (dy / Math.max(1, dist) * speed - enemy.vy) * settle;
+      }
     };
 
     Game.prototype.releaseRangedAttack = function (enemy) {
@@ -2810,15 +3104,95 @@
       bomberEffect.maxRadius = TILE_SIZE * ENEMY_DEFS.bomber.blastRadius;
     };
 
+    // Locks the next attack where the ship is heading and starts its warning.
+    Game.prototype.beginBossAttack = function (boss, pattern, windup, dx, dy, dist) {
+      boss.attackPattern = pattern;
+      var bossLead = pattern === "charge" ? BOSS_DASH_LEAD_SECONDS
+        : Math.min(BOSS_AIM_LEAD_CAP, (windup + dist / BOSS_AIMED_SHOT_SPEED) * BOSS_AIM_LEAD_SHARE);
+      var targetX = dx + this.ship.vx * bossLead;
+      var targetY = dy + this.ship.vy * bossLead;
+      var targetLength = Math.max(1, Math.sqrt(targetX * targetX + targetY * targetY));
+      boss.lockedAimX = targetX / targetLength;
+      boss.lockedAimY = targetY / targetLength;
+      boss.chargeAimX = boss.lockedAimX;
+      boss.chargeAimY = boss.lockedAimY;
+      boss.attackChargeMax = windup;
+      boss.attackCharge = windup;
+      audio.tone(112, .18, .028, "sawtooth", 95);
+    };
+
+    Game.prototype.chooseBossAttack = function (boss, dx, dy, dist) {
+      var tuning = BOSS_VARIANTS[boss.variant];
+      boss.combatPhase = boss.hp <= boss.maxHp * BOSS_PHASE_TWO_HP ? 2 : 1;
+      var phaseTwo = boss.combatPhase === 2;
+      var pattern;
+      if (boss.variant === "storm") pattern = "radial";
+      else if (boss.variant === "pursuer") pattern = phaseTwo
+        ? (boss.attackIndex % 3 === 2 ? "aimed" : "charge")
+        : (boss.attackIndex % 2 === 0 ? "charge" : "aimed");
+      else pattern = boss.attackIndex % 2 === 0 ? "aimed" : "radial";
+      // A dash from beyond its reach only hands a fleeing ship free distance.
+      if (pattern === "charge" && dist > BOSS_DASH_TRIGGER_RANGE) pattern = "aimed";
+      if (pattern === "aimed") boss.fanShotCount = phaseTwo ? tuning.phaseTwoFanShots : tuning.fanShots;
+      // Storm's opening gap faces the ship. After that the ship has to fly to it: phase one opens it to
+      // alternating sides of the ship, phase two walks it steadily around the boss.
+      if (boss.variant !== "storm") boss.volleyAngle = boss.rotation;
+      else if (boss.attackIndex === 0) boss.volleyAngle = Math.atan2(dy, dx);
+      else if (phaseTwo) boss.volleyAngle += BOSS_STORM_GAP_MARCH;
+      else boss.volleyAngle = Math.atan2(dy, dx) + (boss.attackIndex % 2 === 0 ? -1 : 1) * BOSS_STORM_GAP_SIDESTEP_LANES / boss.shotCount * TAU;
+      // Phase two: the Pursuer follows every dash with a second, re-aimed one before its volley.
+      boss.chainedDashes = pattern === "charge" && phaseTwo ? 1 : 0;
+      var windup = pattern === "charge" ? BOSS_DASH_WINDUP : (phaseTwo ? tuning.phaseTwoWindup : tuning.windup);
+      this.beginBossAttack(boss, pattern, windup, dx, dy, dist);
+    };
+
+    // Lanes are counted from the volley angle. Storm keeps the lanes around that angle empty as the way out.
+    function bossRingLaneFires(boss, lane) {
+      return boss.variant !== "storm" || (lane >= BOSS_STORM_GAP_LANES && lane <= boss.shotCount - BOSS_STORM_GAP_LANES);
+    }
+
+    // laneOffset shifts the whole ring by a fraction of a lane, which places an echo ring between the first one's lanes.
+    Game.prototype.fireBossRing = function (boss, laneOffset) {
+      var shotSpeed = BOSS_VARIANTS[boss.variant].radialShotSpeed;
+      for (var i = 0; i < boss.shotCount; i += 1) {
+        var lane = i + laneOffset;
+        if (!bossRingLaneFires(boss, lane)) continue;
+        var angle = boss.volleyAngle + lane / boss.shotCount * TAU;
+        this.fireEnemyProjectile(boss.x, boss.y, Math.cos(angle), Math.sin(angle), boss.shotDamage * BOSS_RADIAL_DAMAGE_FACTOR, shotSpeed, "bossShot", boss.color, 4);
+      }
+    };
+
+    Game.prototype.releaseBossAttack = function (boss) {
+      var tuning = BOSS_VARIANTS[boss.variant];
+      boss.fireClock = boss.combatPhase === 2 ? tuning.phaseTwoCooldown : tuning.cooldown;
+      if (boss.attackPattern === "charge") {
+        boss.chargeTimer = boss.chargeDuration;
+        boss.ramLanded = false;
+        boss.fireClock = BOSS_DASH_COOLDOWN;
+      } else if (boss.attackPattern === "aimed") {
+        var aimAngle = Math.atan2(boss.lockedAimY, boss.lockedAimX);
+        var fanHalf = (boss.fanShotCount - 1) / 2;
+        for (var fanShot = -fanHalf; fanShot <= fanHalf; fanShot += 1) {
+          var fanAngle = aimAngle + fanShot * boss.fanSpread;
+          this.fireEnemyProjectile(boss.x, boss.y, Math.cos(fanAngle), Math.sin(fanAngle), boss.shotDamage, BOSS_AIMED_SHOT_SPEED, "bossShot", boss.color, 4);
+        }
+      } else {
+        this.fireBossRing(boss, 0);
+        if (boss.combatPhase === 2) boss.echoTimer = BOSS_ECHO_DELAY;
+      }
+      boss.attackIndex += 1;
+      audio.tone(80, .2, .045, "square", 35);
+    };
+
     Game.prototype.updateBoss = function (boss, dt) {
+      var tuning = BOSS_VARIANTS[boss.variant];
       boss.damageNumberClock = Math.max(0, boss.damageNumberClock - dt);
       var dx = this.ship.x - boss.x;
       var dy = this.ship.y - boss.y;
       var dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
       var nx = dx / dist;
       var ny = dy / dist;
-      var preferredRange = boss.variant === "storm" ? 310 : (boss.variant === "pursuer" ? 175 : 205);
-      var desired = dist > preferredRange ? 1 : (dist < preferredRange - 70 ? -.3 : 0);
+      var desired = dist > tuning.preferredRange ? 1 : (dist < tuning.preferredRange - 70 ? -.3 : 0);
       boss.slowTimer = Math.max(0, boss.slowTimer - dt);
       if (boss.slowTimer <= 0) boss.slowFactor = 1;
       var charging = boss.chargeTimer > 0;
@@ -2835,11 +3209,19 @@
         // Catch up outside fighting range, then slow down so dodging stays predictable.
         var catchUpSpeed = 300 * clamp((dist - 240) / 300, 0, 1);
         var effectiveSpeed = (boss.speed + catchUpSpeed) * boss.slowFactor;
-        boss.vx = lerp(boss.vx, nx * effectiveSpeed * desired - ny * 10, 1 - Math.exp(-2 * dt));
-        boss.vy = lerp(boss.vy, ny * effectiveSpeed * desired + nx * 10, 1 - Math.exp(-2 * dt));
+        var steering = 1 - Math.exp(-BOSS_STEERING_RESPONSE * dt);
+        // The sideways term keeps the boss circling the ship, so its attacks keep arriving from new angles.
+        var strafeSpeed = tuning.strafeSpeed * boss.slowFactor;
+        boss.vx = lerp(boss.vx, nx * effectiveSpeed * desired - ny * strafeSpeed, steering);
+        boss.vy = lerp(boss.vy, ny * effectiveSpeed * desired + nx * strafeSpeed, steering);
       }
       boss.x += boss.vx * movementTime;
       boss.y += boss.vy * movementTime;
+      if (charging && boss.chargeTimer <= 0) {
+        // The dash ends where its corridor ends: without this brake the boss would coast far past it.
+        boss.vx *= BOSS_DASH_EXIT_SPEED_FACTOR;
+        boss.vy *= BOSS_DASH_EXIT_SPEED_FACTOR;
+      }
       boss.rotation += dt * .55;
       // Presentation only: a hull with a front looks along its locked attack, otherwise at the ship.
       // Attack logic keeps using rotation and the locked aim, never this value.
@@ -2848,65 +3230,38 @@
       boss.visualFacing += facingDelta * (1 - Math.exp(-BOSS_FACING_RESPONSE * dt));
       boss.hitFlash = Math.max(0, boss.hitFlash - dt);
       boss.age += dt;
+      if (boss.echoTimer > 0) {
+        boss.echoTimer -= dt;
+        if (boss.echoTimer <= 0) this.fireBossRing(boss, BOSS_ECHO_LANE_OFFSET);
+      }
       if (charging) {
-        // Charge recovery begins once the dash has finished.
+        // Recovery, or the chained dash, begins once this dash has finished.
       } else if (boss.attackCharge > 0) {
         boss.attackCharge -= dt;
         if (boss.attackCharge <= 0) {
           boss.attackCharge = 0;
-          boss.fireClock = boss.variant === "storm" ? 1.35 : 1.7;
-          if (boss.attackPattern === "charge") {
-            boss.chargeTimer = boss.chargeDuration;
-            boss.fireClock = 2.1;
-          } else if (boss.attackPattern === "aimed") {
-            var aimAngle = Math.atan2(boss.lockedAimY, boss.lockedAimX);
-            var fanHalf = (boss.fanShotCount - 1) / 2;
-            for (var fanShot = -fanHalf; fanShot <= fanHalf; fanShot += 1) {
-              var fanAngle = aimAngle + fanShot * boss.fanSpread;
-              this.fireEnemyProjectile(boss.x, boss.y, Math.cos(fanAngle), Math.sin(fanAngle), boss.shotDamage, 320, "bossShot", boss.color, 4);
-            }
-          } else {
-            for (var i = 0; i < boss.shotCount; i += 1) {
-              if (boss.variant === "storm" && (i <= 1 || i === boss.shotCount - 1)) continue;
-              var angle = boss.volleyAngle + i / boss.shotCount * TAU;
-              this.fireEnemyProjectile(boss.x, boss.y, Math.cos(angle), Math.sin(angle), boss.shotDamage * .7, 185, "bossShot", boss.color, 4);
-            }
-          }
-          boss.attackIndex += 1;
-          audio.tone(80, .2, .045, "square", 35);
+          this.releaseBossAttack(boss);
         }
+      } else if (boss.chainedDashes > 0) {
+        boss.chainedDashes -= 1;
+        // A ship that already left the dash's reach gets the ordinary cooldown instead of a wasted lunge.
+        if (dist <= BOSS_DASH_TRIGGER_RANGE) this.beginBossAttack(boss, "charge", BOSS_DASH_CHAIN_WINDUP, dx, dy, dist);
       } else {
         boss.fireClock -= dt;
-        if (boss.fireClock <= 0 && dist < 520) {
+        if (boss.fireClock <= 0 && dist < BOSS_ATTACK_RANGE) {
           boss.fireClock = 0;
-          boss.combatPhase = boss.hp <= boss.maxHp * .5 ? 2 : 1;
-          if (boss.variant === "storm") boss.attackPattern = "radial";
-          else if (boss.variant === "pursuer") boss.attackPattern = boss.combatPhase === 2
-            ? (boss.attackIndex % 3 === 2 ? "aimed" : "charge")
-            : (boss.attackIndex % 2 === 0 ? "charge" : "aimed");
-          else boss.attackPattern = boss.attackIndex % 2 === 0 ? "aimed" : "radial";
-          // A short dash from outside its reach only gives a fleeing ship free distance.
-          if (boss.attackPattern === "charge" && dist > 300) boss.attackPattern = "aimed";
-          var bossLead = Math.min(.65, dist / 320 * .55);
-          var targetX = dx + this.ship.vx * bossLead;
-          var targetY = dy + this.ship.vy * bossLead;
-          var targetLength = Math.max(1, Math.sqrt(targetX * targetX + targetY * targetY));
-          boss.lockedAimX = targetX / targetLength;
-          boss.lockedAimY = targetY / targetLength;
-          boss.chargeAimX = boss.lockedAimX;
-          boss.chargeAimY = boss.lockedAimY;
-          // Storm's opening gap faces the player; phase two moves it one lane per volley.
-          boss.volleyAngle = boss.variant === "storm"
-            ? (boss.combatPhase === 2 && boss.attackIndex > 0 ? boss.volleyAngle + Math.PI / 3 : Math.atan2(dy, dx))
-            : boss.rotation;
-          boss.attackChargeMax = boss.attackPattern === "charge" ? 1.15
-            : (boss.variant === "storm" ? (boss.combatPhase === 2 ? 1.25 : 1) : .9);
-          boss.attackCharge = boss.attackChargeMax;
-          audio.tone(112, .18, .028, "sawtooth", 95);
+          this.chooseBossAttack(boss, dx, dy, dist);
         }
       }
       var hitKey = this.findImpactedTile(boss.x, boss.y, boss.radius);
-      if (hitKey) this.applyDamageToTile(hitKey, boss.damage * dt * (charging ? 2 : 1));
+      if (!hitKey) return;
+      if (charging && !boss.ramLanded) {
+        boss.ramLanded = true;
+        this.applyDamageToTile(hitKey, boss.damage * BOSS_RAM_DAMAGE_FACTOR);
+        this.ship.vx += boss.chargeAimX * BOSS_RAM_SHOVE;
+        this.ship.vy += boss.chargeAimY * BOSS_RAM_SHOVE;
+      }
+      this.applyDamageToTile(hitKey, boss.damage * dt * (charging ? BOSS_DASH_CONTACT_FACTOR : 1));
     };
 
     Game.prototype.spawnProjectile = function (friendly, kind, x, y, vx, vy, damage, radius, life, color, targetId, slowFactor, slowDuration, triggerRadius, blastRadius, armTime) {
@@ -3549,6 +3904,9 @@
         } else if (tile.type === "arc") {
           this.fireArc(muzzle, target, def, damageMultiplier);
           audio.tone(430, .12, .025, "sawtooth", 390);
+        } else if (tile.type === "swarmArc") {
+          this.fireSwarmArc(this.swarmArcAnchor(tile, nx, ny), target, def, damageMultiplier);
+          audio.tone(430, .12, .025, "sawtooth", 390);
         } else if (tile.type === "rail") {
           var shatter = this.hasCryoNeighbor(tile);
           var railColor = shatter ? MODULES.cryo.color : def.color;
@@ -3799,6 +4157,40 @@
       }
       if(def.returnHit&&!firstTarget.dead){this.damageEnemy(firstTarget,damage);points.push({x:firstTarget.x,y:firstTarget.y});}
       var effect=this.spawnEffect('arc',origin.x,origin.y,.18,def.color);effect.points=points;
+    };
+
+    Game.prototype.createSwarmLightning = function () {
+      if (!swarmLightningApi) return null;
+      var owner = this;
+      return swarmLightningApi.create({
+        near: function (x, y, radius) { return owner.radiusCandidates(x, y, radius); },
+        reach: function (enemy) { return enemy.radius || 0; },
+        maxReach: function () { return owner.maxEnemyCollisionRadius; },
+        strike: function (enemy, damage, source) {
+          owner.damageSource = source;
+          owner.damageEnemy(enemy, damage);
+        }
+      });
+    };
+
+    // The first bolt stays on the emitter while the ship moves; a lost emitter leaves it where it last was.
+    Game.prototype.swarmArcAnchor = function (tile, nx, ny) {
+      var owner = this, last = null;
+      return function () {
+        if (!last || owner.ship.tiles.get(keyOf(tile.x, tile.y)) === tile) {
+          last = owner.weaponMuzzle(tile, owner.gridToWorld(tile.x, tile.y), nx, ny, 0);
+        }
+        return last;
+      };
+    };
+
+    Game.prototype.fireSwarmArc = function (anchor, target, def, damageMultiplier) {
+      if (!this.swarmLightning) this.swarmLightning = this.createSwarmLightning();
+      if (this.swarmLightning) this.swarmLightning.fire(anchor, target, def, def.damage * damageMultiplier, this.damageSource);
+    };
+
+    Game.prototype.updateSwarmLightning = function (dt) {
+      if (this.swarmLightning) this.swarmLightning.update(dt);
     };
 
     Game.prototype.enemyHitFeedback = function (enemy, hitX, hitY) {
@@ -4201,6 +4593,7 @@
       if (this.ownsDuo) this.activePairs = this.latticeActive ? this.shipTypePairs() : this.adjacentPairs();
       this.updateWeapons(dt);
       this.updateDerelicts(dt);
+      this.updateSwarmLightning(dt);
       this.updateStagedBlasts();
       this.updateEffects(dt);
       this.processVolatileBlasts();
@@ -4227,6 +4620,7 @@
       this.assaultClock = ASSAULT_FIRST_DELAY;
       this.bossWarningShown = false;
       this.nextBossAt = def.boss ? this.elapsed + WAVE_BOSS_DELAY : Infinity;
+      this.rememberDeclinedEvolutions();
       this.assignFlagship();
       this.latticeClock = 0;
       this.latticeActive = false;
@@ -4352,6 +4746,7 @@
       this.stagedBlasts.length = 0;
       this.frostLines.length = 0;
       this.sparks.length = 0;
+      if (this.swarmLightning) this.swarmLightning.clear();
       this.latticeActive = false;
       var bossBreak = waves.isBossWave(this.wave);
       // Doctrines replace the boss-break offer until the per-run cap is reached.
@@ -4371,7 +4766,7 @@
       if (this === game) { storeSave(); openVictoryOverlay(); }
     };
 
-    Game.prototype.rollCardOffer = function (guaranteeRare) {
+    Game.prototype.rollCardOffer = function (bossHand) {
       if (!cardsApi) return [];
       var installed = [];
       var weaponCount = 0;
@@ -4379,14 +4774,17 @@
         if (installed.indexOf(tile.type) < 0) installed.push(tile.type);
         if (isWeaponType(tile.type)) weaponCount += 1;
       });
-      var offer = cardsApi.roll({ wave: this.wave, picks: this.cardPicks, installed: installed,
-        available: Object.keys(MODULES).filter(moduleAvailable), weapons: WEAPON_TYPES, guaranteeRare: guaranteeRare,
+      var dealt = cardsApi.deal({ picks: this.cardPicks, installed: installed,
+        available: Object.keys(MODULES).filter(moduleAvailable), weapons: WEAPON_TYPES, boss: bossHand,
         pairs: Array.from(this.adjacentPairs()), seenDuos: this.seenDuos, doctrine: this.offerIsDoctrine, weaponCount: weaponCount,
+        evolutions: this.readyEvolutions(), declinedEvolutions: this.declinedEvolutions, rareOffset: this.rareOffset,
         size: !this.offerIsDoctrine && this.cardMod("grayMarket") ? cardsApi.TUNING.marketOfferSize : 0 });
+      var offer = dealt.offer;
+      this.rareOffset = dealt.rareOffset;
       offer.forEach(function (pick) {
         if (cardsApi.BY_ID[pick.id].kind === "duo" && this.seenDuos.indexOf(pick.id) < 0) this.seenDuos.push(pick.id);
       }, this);
-      if (playtestTelemetry && this === game) playtestTelemetry.event("card_offer", this.elapsed, { wave: this.wave, cards: offer.map(cardsApi.pickKey) });
+      if (playtestTelemetry && this === game) playtestTelemetry.event("card_offer", this.elapsed, { wave: this.wave, cards: offer.map(cardsApi.pickKey), rareOffset: this.rareOffset });
       return offer;
     };
 
@@ -4395,9 +4793,48 @@
       if (!pick || this.cardPicked) return false;
       this.cardPicked = true;
       this.cardPickedIndex = index;
-      this.addCardPick(pick);
+      if (cardsApi.BY_ID[pick.id].kind === "evolution") this.grantEvolution(cardsApi.BY_ID[pick.id]);
+      else this.addCardPick(pick);
       if (playtestTelemetry && this === game) playtestTelemetry.event("card_pick", this.elapsed, { wave: this.wave, card: cardsApi.pickKey(pick), stacks: cardsApi.stacksOf(this.cardPicks, cardsApi.pickKey(pick)) });
       return true;
+    };
+
+    Game.prototype.hasModule = function (type) {
+      var found = false;
+      this.ship.tiles.forEach(function (tile) { if (tile.type === type) found = true; });
+      return found;
+    };
+
+    Game.prototype.ownsEvolution = function (type) {
+      return this.pendingModules[type] > 0 || this.hasModule(type);
+    };
+
+    // Nothing left to buy in the family's upgrade tree, the same state the Build screen calls MAX.
+    Game.prototype.familyComplete = function (type) {
+      return Boolean(this.upgrades[type]) && !runUpgrades.options(type, this.upgrades[type], 1, effectiveBranchLicenses()).length;
+    };
+
+    Game.prototype.readyEvolutions = function () {
+      return cardsApi.CARD_DEFS.filter(function (card) {
+        if (card.kind !== "evolution" || this.ownsEvolution(card.grants)) return false;
+        var base = MODULES[card.grants].evolvesFrom;
+        return this.hasModule(base) && this.familyComplete(base);
+      }, this).map(function (card) { return card.id; });
+    };
+
+    Game.prototype.grantEvolution = function (card) {
+      this.pendingModules[card.grants] = (this.pendingModules[card.grants] || 0) + 1;
+      // A lost module is offered again as surely as the first time.
+      this.declinedEvolutions = this.declinedEvolutions.filter(function (id) { return id !== card.id; });
+    };
+
+    // Only the hand the wave starts with counts as passed up, so a reroll never loses an evolution.
+    Game.prototype.rememberDeclinedEvolutions = function () {
+      (this.cardOffer || []).forEach(function (pick) {
+        var card = cardsApi.BY_ID[pick.id];
+        if (card.kind !== "evolution" || this.ownsEvolution(card.grants) || this.declinedEvolutions.indexOf(card.id) >= 0) return;
+        this.declinedEvolutions.push(card.id);
+      }, this);
     };
 
     Game.prototype.rerollCards = function () {
@@ -4570,6 +5007,7 @@
           if (shot) { shot.launchX = origin.x; shot.launchY = origin.y; }
         }
       } else if (type === "arc") this.fireArc(origin, target, def, multiplier);
+      else if (type === "swarmArc") this.fireSwarmArc(function () { return wreck; }, target, def, multiplier);
       else if (type === "rail") {
         var rail = this.spawnProjectile(true, "rail", origin.x, origin.y, nx * 900, ny * 900, def.damage * multiplier, 4, def.range / 900, def.color);
         if (rail) { rail.knockback = def.knockback || 125; rail.launchX = origin.x; rail.launchY = origin.y; }
@@ -4875,12 +5313,14 @@
       var available = Object.keys(MODULES).filter(moduleAvailable);
       if (available.length && available.indexOf(selectedBuildModule) < 0) selectedBuildModule = available[0];
       var focusButton = null;
-      [{ key: "weapon", name: tr("Weapons") }, { key: "system", name: tr("Systems") }, { key: "structure", name: tr("Hull") }].forEach(function (category) {
+      [{ key: "evolution", name: tr("Evolution") }, { key: "weapon", name: tr("Weapons") }, { key: "system", name: tr("Systems") }, { key: "structure", name: tr("Hull") }].forEach(function (category) {
         var types = available.filter(function (type) { return moduleCategory(type) === category.key; });
         if (!types.length) return;
         var group = document.createElement("section");
         group.className = "catalog-group";
         group.dataset.category = category.key;
+        // The evolution heading takes its first module's color, like the evolution card's own label.
+        if (category.key === "evolution") group.style.setProperty("--evolution", MODULES[types[0]].color);
         group.setAttribute("aria-label", category.name);
         var heading = document.createElement("h4");
         heading.className = "catalog-group-title";
@@ -4894,15 +5334,16 @@
           var affordable = game && game.matter >= price;
           var selectedForPurchase = !buildInteraction.selectedKey && selectedBuildModule === type;
           var button = document.createElement("button");
-          button.className = "catalog-card" + (selectedForPurchase ? " selected" : "") + (affordable ? "" : " unaffordable");
+          button.className = "catalog-card" + (isEvolution(type) ? " evolution" : "") + (selectedForPurchase ? " selected" : "") + (affordable ? "" : " unaffordable");
+          if (isEvolution(type)) button.style.setProperty("--evolution", MODULES[type].color);
           button.disabled = !game;
           button.dataset.type = type;
           button.setAttribute("aria-pressed", selectedForPurchase ? "true" : "false");
-          button.setAttribute("aria-label", affordable ? tr("{name}, {price} Matter", { name: def.name, price: price }) : tr("{name}, {price} Matter, not enough Matter", { name: def.name, price: price }));
+          button.setAttribute("aria-label", isEvolution(type) ? tr("{name}, free", { name: def.name }) : affordable ? tr("{name}, {price} Matter", { name: def.name, price: price }) : tr("{name}, {price} Matter, not enough Matter", { name: def.name, price: price }));
           button.title = def.name + " · " + def.summary;
           var priceFactor = game && game.priceFactors ? game.priceFactors[type] || 1 : 1;
           var priceTrend = priceFactor > 1 ? ' price-up' : priceFactor < 1 ? ' price-down' : '';
-          button.innerHTML = moduleGlyphHtml(type) + '<strong>' + buildModuleName(type) + '</strong><span class="catalog-cost' + priceTrend + '">' + price +
+          button.innerHTML = moduleGlyphHtml(type) + '<strong>' + buildModuleName(type) + '</strong><span class="catalog-cost' + priceTrend + '">' + (isEvolution(type) ? tr("Free") : price) +
             (priceFactor > 1 ? ' ▲' : priceFactor < 1 ? ' ▼' : '') + "</span>";
           if (typeof wireCatalogDrag === "function") wireCatalogDrag(button, type);
           button.addEventListener("click", function () {
@@ -4964,7 +5405,8 @@
       ui.upgradeList.innerHTML = "";
       var tile = selectedBuildTile();
       var type = tile ? tile.type : selectedBuildModule;
-      var copies = MODULES[type] ? installedModuleCopies(type) : 0;
+      // An evolution has no upgrade tree of its own.
+      var copies = MODULES[type] && !isEvolution(type) ? installedModuleCopies(type) : 0;
       ui.buildUpgradePanel.classList.toggle("hidden", !copies);
       if (!copies) return;
         var card = document.createElement("article");
@@ -5081,13 +5523,14 @@
       var refund = moduleSellRefund(tile);
       game.ship.tiles.delete(sourceKey);
       game.matter += refund;
+      if (isEvolution(tile.type)) game.pendingModules[tile.type] = (game.pendingModules[tile.type] || 0) + 1;
       trainingEvent("module_sold", { type: tile.type, refund: refund, paid: tile.paidMatter || 0 });
       // Selling is a planned edit, not combat damage or a disconnected branch loss.
       game.gravityFields = game.gravityFields.filter(function (field) { return field.sourceTile !== tile; });
       buildInteraction.selectedKey = null;
       buildInteraction.preview = null;
       if (playtestTelemetry && typeof playtestTelemetry.recordSale === "function") playtestTelemetry.recordSale(tile.type, refund, game.elapsed, { x: tile.x, y: tile.y });
-      showToast(MODULES[tile.type].name + " dismantled · no Matter refund");
+      showToast(isEvolution(tile.type) ? tr("{name} is back in the catalog", { name: MODULES[tile.type].name }) : MODULES[tile.type].name + " dismantled · no Matter refund");
       finishBuildChange();
       return true;
     }
@@ -5113,6 +5556,10 @@
       }
       game.matter -= price;
       game.purchasedCounts[type] += 1;
+      if (isEvolution(type)) {
+        game.pendingModules[type] -= 1;
+        if (!moduleAvailable(type)) selectedBuildModule = MODULES[type].evolvesFrom;
+      }
       var tile = makeTile(type, x, y, false, game.coreDef.moduleHpMultiplier, game.training);
       game.applyFamilyTileStats(tile, true);
       tile.paidMatter = price;
@@ -5182,7 +5629,7 @@
       actions.appendChild(sell);
       details.appendChild(actions);
       var note = document.createElement("p");
-      note.textContent = blockReason || tr("Dismantling gives no Matter refund.");
+      note.textContent = blockReason || (isEvolution(tile.type) ? tr("Returns to the catalog. Attaching it again is free.") : tr("Dismantling gives no Matter refund."));
       details.appendChild(note);
     }
 
@@ -5446,8 +5893,9 @@
         drag.ghost.setAttribute("aria-hidden", "true");
         (document.getElementById("pcViewport") || document.body).appendChild(drag.ghost);
       }
-      drag.ghost.style.left = (event.clientX - document.getElementById("pcViewport").getBoundingClientRect().left) + "px";
-      drag.ghost.style.top = (event.clientY - document.getElementById("pcViewport").getBoundingClientRect().top) + "px";
+      var stageBounds = document.getElementById("pcViewport").getBoundingClientRect();
+      drag.ghost.style.left = stageLength(event.clientX - stageBounds.left) + "px";
+      drag.ghost.style.top = stageLength(event.clientY - stageBounds.top) + "px";
       scrollBuildViewport(drag, event);
       drag.target = buildCellAtPointer(event);
       Array.prototype.forEach.call(ui.buildGrid.children, function (cell) { cell.classList.remove("drop-valid", "drop-invalid"); });
@@ -5511,10 +5959,11 @@
       var selected = selectedCell.getBoundingClientRect();
       var target = { left: Math.min(core.left, selected.left), right: Math.max(core.right, selected.right),
         top: Math.min(core.top, selected.top), bottom: Math.max(core.bottom, selected.bottom) };
-      if (target.right - target.left > viewport.clientWidth - 8 || target.bottom - target.top > viewport.clientHeight - 8) target = selected;
+      // Bounding boxes are in window pixels; scroll offsets and client sizes are in stage units.
+      if (stageLength(target.right - target.left) > viewport.clientWidth - 8 || stageLength(target.bottom - target.top) > viewport.clientHeight - 8) target = selected;
       var bounds = viewport.getBoundingClientRect();
-      viewport.scrollLeft += (target.left + target.right) / 2 - bounds.left - viewport.clientLeft - viewport.clientWidth / 2;
-      viewport.scrollTop += (target.top + target.bottom) / 2 - bounds.top - viewport.clientTop - viewport.clientHeight / 2;
+      viewport.scrollLeft += stageLength((target.left + target.right) / 2 - bounds.left) - viewport.clientLeft - viewport.clientWidth / 2;
+      viewport.scrollTop += stageLength((target.top + target.bottom) / 2 - bounds.top) - viewport.clientTop - viewport.clientHeight / 2;
     }
 
     var duoByPair = null;
@@ -5579,7 +6028,8 @@
       var inheritedUpgradeCost = game.testRange ? 0 : runUpgrades.investment(selectedBuildModule, game.upgrades[selectedBuildModule]);
       var copyPriceBreakdown = inheritedUpgradeCost > 0 ? '<small class="copy-price-breakdown">' +
         tr("{base} base + {upgrades} upgrades", { base: selectedPrice - inheritedUpgradeCost, upgrades: inheritedUpgradeCost }) + '</small>' : '';
-      ui.buildSelection.innerHTML = moduleGlyphHtml(selectedBuildModule) + '<div><span class="module-role">' + tr("Buy one copy") + '</span><strong>' + selected.name + '</strong><p>' + selected.summary + '</p>' + blastLine + '</div><div class="selection-price' + (canAffordSelected ? '' : ' short') + '">' + tr("{price} MATTER", { price: selectedPrice }) + copyPriceBreakdown + '<small>' + (canAffordSelected ? tr("READY TO ATTACH") : tr("Available: {count} Matter", { count: Math.floor(game.matter) })) + '</small></div>';
+      var freeSelection = isEvolution(selectedBuildModule);
+      ui.buildSelection.innerHTML = moduleGlyphHtml(selectedBuildModule) + '<div><span class="module-role">' + (freeSelection ? tr("Evolution") : tr("Buy one copy")) + '</span><strong>' + selected.name + '</strong><p>' + selected.summary + '</p>' + blastLine + '</div><div class="selection-price' + (canAffordSelected ? '' : ' short') + '">' + (freeSelection ? tr("Free") : tr("{price} MATTER", { price: selectedPrice })) + copyPriceBreakdown + '<small>' + (canAffordSelected ? tr("READY TO ATTACH") : tr("Available: {count} Matter", { count: Math.floor(game.matter) })) + '</small></div>';
       ui.buildSelection.title = selected.description;
       var minX = 0;
       var maxX = 0;
@@ -5636,7 +6086,7 @@
                 if ((buildInteraction.drag && buildInteraction.drag.active) || performance.now() < buildInteraction.suppressClickUntil) return;
                 buildInteraction.selectedKey = tileKey;
                 buildInteraction.pendingCellKey = null;
-                if (tileType !== "core") selectedBuildModule = tileType;
+                if (tileType !== "core") selectedBuildModule = isEvolution(tileType) ? MODULES[tileType].evolvesFrom : tileType;
                 createCatalog();
                 renderBuildGrid();
                 if (event && event.detail === 0 && ui.buildGrid.querySelector) {
@@ -5752,6 +6202,8 @@
       ui.debugToolsToggle.checked = DEBUG;
       ui.resetProgressConfirm.classList.add("hidden");
       ui.progressActionStatus.textContent = "";
+      hideSaveCodeRow();
+      setSaveCodeStatus(tr("Move progress to another browser"));
       ui.volumeSlider.value = Math.round(save.settings.masterVolume * 100);
       ui.volumeValue.textContent = ui.volumeSlider.value + "%";
       ui.shakeSlider.value = Math.round(save.settings.shakeIntensity * 100);
@@ -5857,6 +6309,106 @@
       saveStorageStatus = tr("PROGRESS RESET");
       updateSaveStatus();
       showToast(tr("PROGRESS RESET"));
+      return true;
+    }
+
+    var SAVE_CODE_PREFIX = "BASTION1:";
+
+    function encodeSaveCode() {
+      var bytes = new TextEncoder().encode(JSON.stringify(save));
+      var binary = "";
+      for (var i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+      return SAVE_CODE_PREFIX + btoa(binary);
+    }
+
+    function decodeSaveCode(code) {
+      var text = String(code || "").replace(/\s+/g, "");
+      if (text.indexOf(SAVE_CODE_PREFIX) !== 0) return null;
+      try {
+        var binary = atob(text.slice(SAVE_CODE_PREFIX.length));
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        var parsed = JSON.parse(new TextDecoder().decode(bytes));
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.progression && typeof parsed.progression === "object" ? parsed : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function setSaveCodeStatus(message, isError) {
+      ui.saveCodeStatus.textContent = message;
+      ui.saveCodeStatus.classList.toggle("error", Boolean(isError));
+    }
+
+    // The itch.io iframe does not grant clipboard-write, so fall back to selecting the code for Ctrl+C.
+    function showSaveCodeRow(forLoading) {
+      ui.saveCodeRow.classList.remove("hidden");
+      ui.applySaveCodeButton.classList.toggle("hidden", !forLoading);
+      ui.loadSaveCodeButton.classList.toggle("hidden", forLoading);
+    }
+
+    function hideSaveCodeRow() {
+      ui.saveCodeRow.classList.add("hidden");
+      ui.saveCodeInput.value = "";
+      ui.loadSaveCodeButton.classList.remove("hidden");
+    }
+
+    function showCodeForManualCopy(code) {
+      showSaveCodeRow(false);
+      ui.saveCodeInput.value = code;
+      ui.saveCodeInput.select();
+      setSaveCodeStatus(tr("Press Ctrl+C to copy the code."));
+    }
+
+    function copySaveCode() {
+      if (!(game && game.training)) storeSave();
+      var code = encodeSaveCode();
+      // Selecting a field is needed for execCommand; the row is hidden again once the copy succeeds.
+      showSaveCodeRow(false);
+      ui.saveCodeInput.value = code;
+      ui.saveCodeInput.select();
+      var copied = false;
+      try { copied = document.execCommand("copy"); } catch (error) { copied = false; }
+      if (copied) {
+        hideSaveCodeRow();
+        setSaveCodeStatus(tr("Code copied. Paste it with Load in the other browser."));
+        return;
+      }
+      if (!navigator.clipboard || !navigator.clipboard.writeText) { showCodeForManualCopy(code); return; }
+      navigator.clipboard.writeText(code).then(function () {
+        hideSaveCodeRow();
+        setSaveCodeStatus(tr("Code copied. Paste it with Load in the other browser."));
+      }, function () {
+        showCodeForManualCopy(code);
+      });
+    }
+
+    function openSaveCodeLoad() {
+      showSaveCodeRow(true);
+      ui.saveCodeInput.value = "";
+      setSaveCodeStatus(tr("Paste the code and press Load."));
+      if (ui.saveCodeInput.focus) ui.saveCodeInput.focus();
+    }
+
+    function loadSaveCode() {
+      if (game && !game.finished) { setSaveCodeStatus(tr("Finish the run before loading a code."), true); return false; }
+      var parsed = decodeSaveCode(ui.saveCodeInput.value);
+      if (!parsed) { setSaveCodeStatus(tr("This code is not a Bastion save."), true); return false; }
+      var loaded = sanitizeSave(parsed);
+      loaded.settings = Object.assign({}, save.settings);
+      clearBuildInteraction();
+      game = null;
+      Object.keys(save).forEach(function (key) { delete save[key]; });
+      Object.assign(save, loaded);
+      selectedStarter = save.lastLoadout.selectedWeapon;
+      selectedBuildModule = selectedStarter;
+      settingsOpenedFromMenu = false;
+      keys = Object.create(null);
+      storeSave();
+      hideSaveCodeRow();
+      setSaveCodeStatus(tr("Move progress to another browser"));
+      returnToMenu();
+      showToast(tr("PROGRESS LOADED"));
       return true;
     }
 
@@ -6103,7 +6655,7 @@
       ui.dangerBanner.classList.remove("show");
       ui.dangerBanner.textContent = "";
       hideWaveClearStamp();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
       ctx.clearRect(0, 0, viewWidth, viewHeight);
     }
 
@@ -6141,6 +6693,9 @@
     function cardModuleName(type) {
       return MODULES[type].name;
     }
+
+    // Glow, frame and face of an epic card; styles.css animates them.
+    var EPIC_FRAME_HTML = '<span class="epic-fx" aria-hidden="true"><i class="epic-glow"></i><i class="epic-frame"></i><i class="epic-face"></i></span>';
 
     // Line symbols for cards that are not about one module; module cards reuse the module art.
     var CARD_SYMBOLS = {
@@ -6272,13 +6827,14 @@
         var stacks = cardsApi.stacksOf(game.cardPicks, cardsApi.pickKey(pick));
         var button = document.createElement("button");
         button.type = "button";
-        button.className = "wave-card rarity-" + info.rarity + (game.cardPickedIndex === index || selected === index ? " picked" : "");
+        button.className = "wave-card rarity-" + info.rarity + " kind-" + info.kind + (game.cardPickedIndex === index || selected === index ? " picked" : "");
         button.disabled = game.cardPicked;
         button.setAttribute("aria-pressed", String(selected === index));
+        if (info.kind === "evolution") button.style.setProperty("--evolution", MODULES[cardsApi.BY_ID[pick.id].grants].color);
         var stackLabel = info.maxStacks > 1 ? tr("{count}/{max}", { count: stacks, max: info.maxStacks }) :
           info.pair ? tr("{first} + {second}", { first: cardModuleName(info.pair[0]), second: cardModuleName(info.pair[1]) }) : "";
         var icon = cardIconHtml(pick, info);
-        button.innerHTML = '<span class="wave-card-key" aria-hidden="true">' + (index + 1) + '</span><span class="wave-card-icon' + (info.pair ? ' pair' : '') + '">' + icon + '</span><span class="wave-card-rarity">' + cardRarityLabel(info.rarity) + '</span><strong>' + info.name +
+        button.innerHTML = (info.rarity === "epic" ? EPIC_FRAME_HTML : "") + '<span class="wave-card-key" aria-hidden="true">' + (index + 1) + '</span><span class="wave-card-icon' + (info.pair ? ' pair' : '') + '">' + icon + '</span><span class="wave-card-rarity">' + (info.kind === "evolution" ? tr("Evolution") : cardRarityLabel(info.rarity)) + '</span><strong>' + info.name +
           '</strong><span class="wave-card-text">' + info.text + '</span>' + cardPipsHtml(stacks, info.maxStacks) + '<small class="wave-card-stack">' + stackLabel + "</small>";
         button.addEventListener("click", function () {
           if (!game || game.state !== "intermission" || game.cardPicked) return;
@@ -6294,7 +6850,8 @@
       ui.cardRerollButton.disabled = game.cardPicked || game.matter < cost || !game.cardOffer.length;
       ui.cardSkipButton.textContent = tr("Skip · +{matter} Matter", { matter: cardsApi.skipReward(game.wave) });
       ui.cardSkipButton.disabled = game.cardPicked || !game.cardOffer.length;
-      ui.nextWaveButton.textContent = tr("Start wave {wave}", { wave: game.wave + 1 });
+      var selectedCard = selected >= 0 ? cardsApi.BY_ID[game.cardOffer[selected].id] : null;
+      ui.nextWaveButton.textContent = selectedCard && selectedCard.grants ? tr("Take and attach") : tr("Start wave {wave}", { wave: game.wave + 1 });
       ui.nextWaveButton.disabled = !game.cardPicked && game.cardOffer.length > 0 && selected < 0;
       renderBuyModulesButton();
       updateHud();
@@ -6332,7 +6889,16 @@
 
     function startNextWave() {
       if (!game || game.state !== "intermission") return;
-      if (!game.cardPicked && game.cardOffer.length && !game.pickCard(selectedCardIndex())) return;
+      if (!game.cardPicked && game.cardOffer.length) {
+        var picked = game.cardOffer[selectedCardIndex()];
+        if (!game.pickCard(selectedCardIndex())) return;
+        // A card that grants a module opens Build with it in hand; the wave starts on the next press.
+        if (cardsApi.BY_ID[picked.id].grants) {
+          selectedBuildModule = cardsApi.BY_ID[picked.id].grants;
+          openBuild();
+          return;
+        }
+      }
       ui.waveOverlay.classList.add("hidden");
       game.state = "playing";
       game.lastFrame = performance.now();
@@ -6450,7 +7016,7 @@
       var bossAlive = game.boss && !game.boss.dead;
       var wavesRun = game.mode === "waves" && !game.testRange;
       if (bossAlive) {
-        var name = game.boss.variant !== "ring" && game.boss.combatPhase === 2 ? tr("{name} — PHASE 2", { name: game.boss.displayName }) : game.boss.displayName;
+        var name = game.boss.combatPhase === 2 ? tr("{name} — PHASE 2", { name: game.boss.displayName }) : game.boss.displayName;
         return { kind: "boss", titleHtml: escapeHudText(name), rightHtml: wavesRun ? waveTitleHtml(game.wave) : "",
           fraction: game.boss.hp / game.boss.maxHp, urgent: false, route: wavesRun ? bossRoute() : null };
       }
@@ -6494,7 +7060,7 @@
         ui.hud.classList.toggle("core-critical", healthRatio <= .25);
       }
       if (game.boss && !game.boss.dead) {
-        ui.bossName.textContent = game.boss.variant !== "ring" && game.boss.combatPhase === 2 ? tr("{name} — PHASE 2", { name: game.boss.displayName || tr("Siege Ring") }) : (game.boss.displayName || tr("Siege Ring"));
+        ui.bossName.textContent = game.boss.combatPhase === 2 ? tr("{name} — PHASE 2", { name: game.boss.displayName || tr("Siege Ring") }) : (game.boss.displayName || tr("Siege Ring"));
         ui.bossFill.style.width = clamp(game.boss.hp / game.boss.maxHp * 100, 0, 100) + "%";
       }
       ui.muteButton.textContent = audio.muted ? tr("MUTED") : tr("SOUND");
@@ -6542,7 +7108,7 @@
     }
 
     function drawBackground(time) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
       ctx.fillStyle = game && game.training ? "#081b1d" : backgroundGradient;
       ctx.fillRect(0, 0, viewWidth, viewHeight);
       var cameraX = game ? game.camera.x : Math.sin(time * .00008) * 120;
@@ -6678,10 +7244,10 @@
           usesEnemyArt ? Math.ceil(enemyArt.displaySize(type, def.radius) * Math.SQRT2) : 0
         );
         var sprite = document.createElement("canvas");
-        sprite.width = Math.ceil(displaySize * dpr);
-        sprite.height = Math.ceil(displaySize * dpr);
+        sprite.width = Math.ceil(displaySize * renderScale);
+        sprite.height = Math.ceil(displaySize * renderScale);
         var spriteContext = sprite.getContext("2d", { alpha: true });
-        spriteContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+        spriteContext.setTransform(renderScale, 0, 0, renderScale, 0, 0);
         var center = displaySize * .5;
         var spriteEnemy = { radius: def.radius, sides: def.sides, rotation: 0 };
         if (usesEnemyArt) {
@@ -6705,14 +7271,27 @@
       });
     }
 
+    function drawBossRingMarks(enemy, pos, laneOffset, length) {
+      for (var spoke = 0; spoke < enemy.shotCount; spoke += 1) {
+        var lane = spoke + laneOffset;
+        if (!bossRingLaneFires(enemy, lane)) continue;
+        var spokeAngle = enemy.volleyAngle + lane / enemy.shotCount * TAU;
+        ctx.beginPath();
+        ctx.moveTo(pos.x + Math.cos(spokeAngle) * (enemy.radius + 4), pos.y + Math.sin(spokeAngle) * (enemy.radius + 4));
+        ctx.lineTo(pos.x + Math.cos(spokeAngle) * (enemy.radius + length), pos.y + Math.sin(spokeAngle) * (enemy.radius + length));
+        ctx.stroke();
+      }
+    }
+
     function drawBossAttackTelegraph(enemy, pos, progress) {
       ctx.strokeStyle = SHOT_COLORS.hostile;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, enemy.radius + 18 - progress * 13, 0, TAU);
       ctx.stroke();
       if (enemy.attackPattern === "charge") {
-        var endX = pos.x + enemy.chargeAimX * 288;
-        var endY = pos.y + enemy.chargeAimY * 288;
+        var dashReach = enemy.chargeSpeed * enemy.chargeDuration;
+        var endX = pos.x + enemy.chargeAimX * dashReach;
+        var endY = pos.y + enemy.chargeAimY * dashReach;
         var sideX = -enemy.chargeAimY * (enemy.radius + 6);
         var sideY = enemy.chargeAimX * (enemy.radius + 6);
         ctx.beginPath();
@@ -6740,19 +7319,15 @@
         ctx.setLineDash([]);
         return;
       }
-      for (var spoke = 0; spoke < enemy.shotCount; spoke += 1) {
-        if (enemy.variant === "storm" && (spoke <= 1 || spoke === enemy.shotCount - 1)) continue;
-        var spokeAngle = enemy.volleyAngle + spoke / enemy.shotCount * TAU;
-        ctx.beginPath();
-        ctx.moveTo(pos.x + Math.cos(spokeAngle) * (enemy.radius + 4), pos.y + Math.sin(spokeAngle) * (enemy.radius + 4));
-        ctx.lineTo(pos.x + Math.cos(spokeAngle) * (enemy.radius + 38), pos.y + Math.sin(spokeAngle) * (enemy.radius + 38));
-        ctx.stroke();
-      }
+      drawBossRingMarks(enemy, pos, 0, 38);
+      // Shorter marks between the lanes announce the echo ring of phase two.
+      if (enemy.combatPhase === 2) drawBossRingMarks(enemy, pos, BOSS_ECHO_LANE_OFFSET, 20);
       if (enemy.variant === "storm") {
         ctx.strokeStyle = "#70ffc2";
         ctx.setLineDash([10, 8]);
         for (var edge = -1; edge <= 1; edge += 2) {
-          var gapEdge = enemy.volleyAngle + edge * 1.5 / enemy.shotCount * TAU;
+          // Half a lane inside the nearest bullets, so the marked corridor is the part that stays clear.
+          var gapEdge = enemy.volleyAngle + edge * (BOSS_STORM_GAP_LANES - .5) / enemy.shotCount * TAU;
           ctx.beginPath();
           ctx.moveTo(pos.x + Math.cos(gapEdge) * (enemy.radius + 12), pos.y + Math.sin(gapEdge) * (enemy.radius + 12));
           ctx.lineTo(pos.x + Math.cos(gapEdge) * 450, pos.y + Math.sin(gapEdge) * 450);
@@ -7165,7 +7740,7 @@
           glyphContext.moveTo(12, 0);
           glyphContext.lineTo(-7, 9);
           glyphContext.stroke();
-        } else if (tile.type === "arc") {
+        } else if (tile.type === "arc" || tile.type === "swarmArc") {
           glyphContext.beginPath();
           glyphContext.moveTo(-9, -8);
           glyphContext.lineTo(2, -2);
@@ -7674,6 +8249,30 @@
       ctx.restore();
     }
 
+    var swarmLightningView = {
+      toScreen: worldToScreen,
+      visible: function (point, margin) { return isScreenVisibleAtZoom(point, margin); },
+      tier: 0, zoom: 1, reducedFlash: false
+    };
+    function drawSwarmLightning() {
+      if (!swarmLightningVfx) return;
+      swarmLightningView.tier = currentQualityTier();
+      swarmLightningView.zoom = game.camera.zoom || 1;
+      swarmLightningView.reducedFlash = save.settings.reducedFlash;
+      drawSwarmArcCharge();
+      if (game.swarmLightning) swarmLightningVfx.draw(ctx, game.swarmLightning.discharges, swarmLightningView);
+    }
+
+    function drawSwarmArcCharge() {
+      var def = game.weaponDefinitions.swarmArc;
+      game.ship.tiles.forEach(function (tile) {
+        if (tile.type !== "swarmArc") return;
+        var world = game.gridToWorld(tile.x, tile.y);
+        var heart = worldToScreen(world.x, world.y);
+        swarmLightningVfx.drawCharge(ctx, heart.x, heart.y, 1 - clamp(tile.cooldown / def.cooldown, 0, 1), def.color, swarmLightningView);
+      });
+    }
+
     function drawScreenFeedback() {
       if (!game) {
         ui.damageVignette.style.opacity = "0";
@@ -7741,6 +8340,7 @@
         if (game.training && trainingSession) trainingSession.arena.draw(ctx, game, worldToScreen);
         if (game.testRange) rangeArena.draw(ctx, game, worldToScreen);
         drawEffects();
+        drawSwarmLightning();
         if (game.attackVfx) game.attackVfx.muzzles(ctx, worldToScreen, save.settings.reducedFlash);
         drawProjectiles(true);
         ctx.restore();
@@ -7953,7 +8553,8 @@
       expect(Math.ceil(MODULES.cannon.baseCost * Math.pow(MODULES.cannon.scale, 2)) === 30, "Module cost curve is incorrect.");
       expect(WEAPON_TYPES.length === 12, "Weapon catalog must contain twelve distinct weapons.");
       expect(START_WEAPONS.length === 12 && isStarterWeapon("mine"), "Starter armory must include every licensed weapon including mines.");
-      expect(Object.keys(MODULES).length === 18, "Build catalog must contain eighteen modules.");
+      expect(Object.keys(MODULES).length - EVOLUTION_TYPES.length === 18, "Build catalog must contain eighteen modules.");
+      expect(EVOLUTION_TYPES.every(function (type) { return MODULES[type] && MODULES[MODULES[type].evolvesFrom] && moduleCategory(type) === "evolution" && modulePrice(type) === 0; }), "Every evolution must be a free module that grows from a catalog module.");
       expect(Object.keys(ENEMY_DEFS).length === 14, "Enemy catalog must contain fourteen geometric archetypes.");
       for (var phaseIndex = 0; phaseIndex < ENEMY_PHASES.length; phaseIndex += 1) {
         var phase = ENEMY_PHASES[phaseIndex];
@@ -8255,6 +8856,12 @@
       if (ui.resetProgressButton.focus) ui.resetProgressButton.focus();
     });
     ui.confirmResetProgress.addEventListener("click", resetProgress);
+    ui.copySaveCodeButton.addEventListener("click", copySaveCode);
+    ui.loadSaveCodeButton.addEventListener("click", openSaveCodeLoad);
+    ui.applySaveCodeButton.addEventListener("click", loadSaveCode);
+    ui.saveCodeInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); loadSaveCode(); }
+    });
     ui.debugMatter.addEventListener("click", function () {
       grantDebugMatter(100);
     });
@@ -8367,7 +8974,7 @@
       mobileInput.x = dx / distance;
       mobileInput.y = dy / distance;
       mobileInput.magnitude = strength;
-      setJoystickVisual(mobileInput.x * travel * strength, mobileInput.y * travel * strength);
+      setJoystickVisual(stageLength(mobileInput.x * travel * strength), stageLength(mobileInput.y * travel * strength));
       event.preventDefault();
     }
 
@@ -8377,22 +8984,25 @@
       mouseInput.pointerId = null;
       if (pointerId !== null && canvas.hasPointerCapture && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     }
+    function aimMouseAt(event) {
+      var canvasBounds = canvas.getBoundingClientRect();
+      mouseInput.x = stageLength(event.clientX - canvasBounds.left);
+      mouseInput.y = stageLength(event.clientY - canvasBounds.top);
+    }
     canvas.addEventListener("pointerdown", function (event) {
       if (event.pointerType !== "mouse" || event.button !== 0 || !game || game.state !== "playing" || game.finished) return;
       resetMobileInput();
       dismissControlHint();
       mouseInput.active = true;
       mouseInput.pointerId = event.pointerId;
-      var canvasBounds = canvas.getBoundingClientRect();
-      mouseInput.x = event.clientX - canvasBounds.left; mouseInput.y = event.clientY - canvasBounds.top;
+      aimMouseAt(event);
       canvas.setPointerCapture(event.pointerId);
       event.preventDefault();
     });
     canvas.addEventListener("pointermove", function (event) {
       if (event.pointerType !== "mouse" || !mouseInput.active || event.pointerId !== mouseInput.pointerId) return;
       if (!(event.buttons & 1)) { resetMouseInput(); return; }
-      var canvasBounds = canvas.getBoundingClientRect();
-      mouseInput.x = event.clientX - canvasBounds.left; mouseInput.y = event.clientY - canvasBounds.top;
+      aimMouseAt(event);
     });
     function endMousePointer(event) {
       if (event.pointerId === mouseInput.pointerId && (event.type !== "pointerup" || event.button === 0)) resetMouseInput();
@@ -8416,8 +9026,9 @@
       mobileInput.pointerId = event.pointerId;
       mobileInput.originX = event.clientX;
       mobileInput.originY = event.clientY;
-      ui.mobileMoveZone.style.left = event.clientX.toFixed(1) + "px";
-      ui.mobileMoveZone.style.top = event.clientY.toFixed(1) + "px";
+      var stageBounds = canvas.getBoundingClientRect();
+      ui.mobileMoveZone.style.left = stageLength(event.clientX - stageBounds.left).toFixed(1) + "px";
+      ui.mobileMoveZone.style.top = stageLength(event.clientY - stageBounds.top).toFixed(1) + "px";
       ui.mobileMoveZone.classList.add("active");
       ui.moveJoystick.classList.add("active");
       if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
@@ -8598,7 +9209,7 @@
         if (!game || game.state !== "building") return null;
         var selected = selectedBuildTile(), families = Object.create(null);
         game.ship.tiles.forEach(function (tile) {
-          if (tile.type === "core") return;
+          if (tile.type === "core" || isEvolution(tile.type)) return;
           if (!families[tile.type]) families[tile.type] = { type:tile.type, count:0, rank:runUpgrades.label(tile.type,game.upgrades[tile.type]) };
           families[tile.type].count++;
         });

@@ -20,7 +20,7 @@
 .systems-selector strong { font-size:.92rem; line-height:1.4; font-weight:550; }.systems-selector small { grid-column:2; font-size:.55rem; letter-spacing:.1em; color:#92aeba; }.systems-index { color:#77a1af; font-size:.72rem; }
 .systems-hero { display:flex; min-height:0; flex-direction:column; align-items:center; justify-content:center; text-align:center; overflow:auto; background:radial-gradient(ellipse,#20424c70,transparent 65%); }
 .systems-hero>.eyebrow { font-size:.58rem; }.systems-hero>strong { font-size:1.25rem; font-weight:400; }.systems-hero>p { font-size:.7rem; line-height:1.5; color:#89a6b6; max-width:260px; }
-.systems-core-art { width:100%; height:clamp(140px,26vh,370px); margin:24px 0; display:grid; place-items:center; }
+.systems-core-art { width:100%; height:clamp(140px,26cqh,370px); margin:24px 0; display:grid; place-items:center; }
 .systems-core-art .module-icon { width:90%; height:100%; }
 .systems-detail { overflow:auto; padding:24px 0 24px 26px; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
 .systems-detail h3 { font-size:1.65rem; font-weight:400; line-height:1.3; margin:0; }.systems-description { font-size:.88rem; line-height:1.8; color:#c6d6df; margin:0; }.systems-note { font-size:.68rem; line-height:1.7; color:#92aebb; }
@@ -33,7 +33,7 @@
 .pc-game #weaponPicker { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; scrollbar-gutter:stable; grid-auto-rows:max-content; align-content:start; }
 .pc-game #weaponPicker .pick-button { height:auto; min-height:260px; justify-content:center; }
 .pc-game .armory-details { min-width:0; min-height:0; overflow:hidden; padding:0 0 0 24px; border-left:1px solid var(--line); display:flex; flex-direction:column; align-items:stretch; gap:10px; }
-.pc-game .armory-detail-art { display:grid; place-items:center; width:100%; height:clamp(100px,18vh,190px); flex-shrink:0; background:radial-gradient(ellipse,#20505b70,transparent 68%); }
+.pc-game .armory-detail-art { display:grid; place-items:center; width:100%; height:clamp(100px,18cqh,190px); flex-shrink:0; background:radial-gradient(ellipse,#20505b70,transparent 68%); }
 .pc-game .armory-detail-art .module-icon { width:100%; height:100%; max-width:280px; }
 .pc-game .armory-details h3 { margin:0; font-size:1.65rem; font-weight:500; }
 .pc-game .armory-detail-description { margin:0; color:#c0d2dd; font-size:.9rem; line-height:1.6; }
@@ -41,8 +41,8 @@
 .pc-game .armory-detail-actions { width:100%; margin-top:auto; padding:0 0 2px; display:grid; gap:8px; }
 .pc-game .armory-detail-action { width:100%; min-height:42px; padding:8px; }
 .pc-game .armory-detail-action:disabled { opacity:.48; cursor:not-allowed; }
-@media(max-width:1000px) { .pc-game .armory-workspace { grid-template-columns:minmax(0,1fr) 260px; gap:12px; }.pc-game .armory-details { padding-left:14px; } }
-@media(max-height:800px) { .pc-game .armory-details { display:grid; grid-template-columns:72px minmax(0,1fr); align-content:start; gap:5px 8px; }.pc-game .armory-detail-art { grid-column:1; grid-row:1/3; width:72px; height:72px; }.pc-game .armory-details>.eyebrow { grid-column:2; align-self:end; }.pc-game .armory-details>h3 { grid-column:2; align-self:start; font-size:1.35rem; }.pc-game .armory-detail-description,.pc-game .armory-detail-status,.pc-game .armory-detail-actions { grid-column:1/-1; }.pc-game .armory-detail-status { padding:3px 0; }.pc-game .armory-detail-actions { gap:4px; margin:0; }.pc-game .armory-detail-action { min-height:35px; padding:5px; } }
+@container stage (max-width:1000px) { .pc-game .armory-workspace { grid-template-columns:minmax(0,1fr) 260px; gap:12px; }.pc-game .armory-details { padding-left:14px; } }
+@container stage (max-height:800px) { .pc-game .armory-details { display:grid; grid-template-columns:72px minmax(0,1fr); align-content:start; gap:5px 8px; }.pc-game .armory-detail-art { grid-column:1; grid-row:1/3; width:72px; height:72px; }.pc-game .armory-details>.eyebrow { grid-column:2; align-self:end; }.pc-game .armory-details>h3 { grid-column:2; align-self:start; font-size:1.35rem; }.pc-game .armory-detail-description,.pc-game .armory-detail-status,.pc-game .armory-detail-actions { grid-column:1/-1; }.pc-game .armory-detail-status { padding:3px 0; }.pc-game .armory-detail-actions { gap:4px; margin:0; }.pc-game .armory-detail-action { min-height:35px; padding:5px; } }
 .pc-game #pcResearchPanel { overflow:hidden; }.pc-game #branchList { height:100%; margin:0; }
 .research-workspace { display:flex!important; flex-direction:column; gap:0; min-height:0; min-width:0; height:100%; }
 .research-header { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:0 0 20px; flex-shrink:0; }
@@ -65,7 +65,7 @@
 .pc-game .pc-tree-open .build-content { grid-template-columns:minmax(220px,20%) minmax(0,1fr); }.pc-game .pc-tree-open .build-inspector { display:none; }.pc-game .pc-tree-open .build-upgrade-panel { grid-column:2/-1; padding:22px; }.pc-game .pc-tree-open .upgrade-card>header { display:none; }
 .pc-game .pc-tree-open .run-upgrade-track { overflow:hidden; padding:0; margin:0; border:0; background:none; }.pc-game .pc-tree-open .run-upgrade-track::before { display:none; }.pc-game .research-detail .upgrade-option { width:100%; margin:16px 0 0; padding:16px; min-height:0; background:#1c4149; border:1px solid var(--cyan); text-align:left; }.research-detail .upgrade-option>* { display:block; margin:7px 0; font-size:.78rem; line-height:1.6; }
 .pc-game .milestone-panel { margin:auto; padding:55px; max-width:760px; background:#122b39; border:1px solid #365565; }.pc-game .milestone-panel h2 { font-size:2.3rem; font-weight:400; }.pc-game .training-result { padding:32px; border:1px solid #456875; }.pc-game .training-result h2 { font-size:1.8rem; font-weight:400; }
-@media(max-width:1400px),(max-height:800px) { .pc-game .hangar-screen { grid-template-columns:165px minmax(0,1fr); column-gap:20px; padding:20px 2.5% 14px; }.pc-game .hangar-header { margin-bottom:18px; padding-bottom:14px; }.pc-game .hangar-tab { padding:15px 8px; min-height:84px; gap:6px; }.pc-game #corePicker.systems-workspace,.pc-game #metaList.systems-workspace { grid-template-columns:180px minmax(0,1fr) minmax(235px,31%); gap:16px; }.systems-detail { padding:16px 0 16px 18px; }.systems-selector strong { font-size:.8rem; }.systems-detail h3 { font-size:1.3rem; }.systems-description { font-size:.78rem; }.systems-core-art { height:180px; }.research-header { gap:12px; padding-bottom:14px; }.research-header h3 { font-size:1.25rem; }.research-detail { padding:18px; }.research-body { grid-template-columns:minmax(0,1fr) 265px; }.research-art { height:90px; }.research-art .module-icon { height:90px; }.pc-game .catalog-card { grid-template-rows:minmax(45px,auto); }.pc-game .pick-button { min-height:235px; padding:16px; }.pc-game .pick-button .module-glyph,.pc-game .pick-button .module-icon { height:110px; } }
+@container stage (max-width:1400px) or (max-height:800px) { .pc-game .hangar-screen { grid-template-columns:165px minmax(0,1fr); column-gap:20px; padding:20px 2.5% 14px; }.pc-game .hangar-header { margin-bottom:18px; padding-bottom:14px; }.pc-game .hangar-tab { padding:15px 8px; min-height:84px; gap:6px; }.pc-game #corePicker.systems-workspace,.pc-game #metaList.systems-workspace { grid-template-columns:180px minmax(0,1fr) minmax(235px,31%); gap:16px; }.systems-detail { padding:16px 0 16px 18px; }.systems-selector strong { font-size:.8rem; }.systems-detail h3 { font-size:1.3rem; }.systems-description { font-size:.78rem; }.systems-core-art { height:180px; }.research-header { gap:12px; padding-bottom:14px; }.research-header h3 { font-size:1.25rem; }.research-detail { padding:18px; }.research-body { grid-template-columns:minmax(0,1fr) 265px; }.research-art { height:90px; }.research-art .module-icon { height:90px; }.pc-game .catalog-card { grid-template-rows:minmax(45px,auto); }.pc-game .pick-button { min-height:235px; padding:16px; }.pc-game .pick-button .module-glyph,.pc-game .pick-button .module-icon { height:110px; } }
 .pc-game .hangar-tabs { justify-content:flex-start; }
 .pc-game #pauseOverlay.settings-view #settingsContent { display:grid; grid-template-columns:230px minmax(0,1fr); gap:40px; overflow:hidden; flex:1; }
 .pc-settings-nav { display:flex; flex-direction:column; gap:8px; border-right:1px solid var(--line); padding:22px 24px 22px 0; }
@@ -74,7 +74,7 @@
 .pc-game .settings-grid { display:flex; flex-direction:column; max-width:none; gap:28px; }
 .pc-settings-section { display:flex; flex-direction:column; gap:1px; scroll-margin:20px; }.pc-game .pc-settings-section .settings-section-title { font-size:1.2rem; font-weight:400; letter-spacing:0; color:#dcecf2; margin:0 0 14px; padding:14px 0; }.pc-game .setting-row { min-height:70px; padding:20px 24px; border-bottom:1px solid #314955; background:#142b38; }.pc-game .setting-row label { font-size:.88rem; }.pc-game .settings-controls { border:0; border-top:1px solid var(--line); border-radius:0; padding:24px 0; }
 .research-range { width:100%; padding:11px; font-size:.7rem!important; margin:4px 0 14px; }
-@media(max-width:1400px),(max-height:800px) { .pc-game #pauseOverlay.settings-view #settingsContent { grid-template-columns:200px minmax(0,1fr); gap:24px; }.pc-game .setting-row { padding:16px; } }
+@container stage (max-width:1400px) or (max-height:800px) { .pc-game #pauseOverlay.settings-view #settingsContent { grid-template-columns:200px minmax(0,1fr); gap:24px; }.pc-game .setting-row { padding:16px; } }
 .systems-stats { display:grid; grid-template-columns:1fr auto; gap:13px; margin:0; padding:18px 0; border-block:1px solid var(--line); font-size:.76rem; }.systems-stats dt { color:#91aebb; }.systems-stats dd { margin:0; color:var(--cyan); font-variant-numeric:tabular-nums; }
 .pc-game .research-node strong { font-size:14px; min-width:0; hyphens:auto; overflow-wrap:break-word; }.research-node small { font-size:9px; }.research-node-cost { font-size:11px; }
 .research-pan-hint { width:100%; text-align:right; font-size:.6rem; color:#8eaebb; }
@@ -93,7 +93,7 @@
 .pc-build-guide { display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin:22px 24px 0; padding:18px 20px; border:1px solid #34545e; border-left:3px solid var(--cyan); background:#132c38; flex-shrink:0; }
 .pc-build-guide>div { flex:1; min-width:200px; }.pc-build-guide strong { display:block; margin:7px 0; font-size:1rem; font-weight:550; }.pc-build-guide p { margin:0; font-size:.78rem; line-height:1.6; color:#b0c5cf; }.pc-build-guide button { font-size:.75rem; padding:12px; }.pc-build-guide.is-short { border-left-color:var(--gold); }.pc-build-guide.is-short strong { color:var(--gold); }
 .pc-tree-hint>strong { display:block; font-size:1.5rem; }.pc-tree-hint p { line-height:1.7; max-width:520px; }.pc-tree-hint button { padding:14px 22px; }
-@media(max-width:1400px),(max-height:800px) { .pc-build-guide { margin:14px 16px 0; padding:12px 14px; gap:10px; }.pc-build-guide p { font-size:.72rem; }.pc-build-guide strong { font-size:.9rem; }.pc-family-card { flex-wrap:wrap; }.pc-family-art,.pc-family-art .module-icon { width:42px; height:42px; } }
+@container stage (max-width:1400px) or (max-height:800px) { .pc-build-guide { margin:14px 16px 0; padding:12px 14px; gap:10px; }.pc-build-guide p { font-size:.72rem; }.pc-build-guide strong { font-size:.9rem; }.pc-family-card { flex-wrap:wrap; }.pc-family-art,.pc-family-art .module-icon { width:42px; height:42px; } }
 .pc-build-guide, .pc-tree-hint { font-family:"Segoe UI",Arial,sans-serif; }
 /* Keep construction space for the ship; guidance remains in the inspector and footer. */
 .pc-game .build-panel:not(.pc-tree-open) .build-content { grid-template-columns:clamp(240px,16%,310px) minmax(0,1fr) clamp(260px,17%,330px); }
@@ -110,7 +110,7 @@
 .pc-game .build-grid .support-benefit { --badge-size:clamp(5px,calc(var(--pc-cell) * .15),13px); flex-basis:var(--badge-size); width:var(--badge-size); height:calc(var(--badge-size) * 1.23); }
 .pc-game .build-grid .cell-support-benefits { padding:1px; top:3px; right:3px; gap:1px; }
 .pc-game .build-inspector { padding:18px; gap:12px; }
-.pc-game .pc-inspector-art { height:clamp(90px,14vh,160px); min-height:90px; flex-shrink:0; }
+.pc-game .pc-inspector-art { height:clamp(90px,14cqh,160px); min-height:90px; flex-shrink:0; }
 .research-stat-list { clear:both; margin:20px 0; border-top:1px solid var(--line); }
 .research-stat-row { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px 16px; padding:12px 0; border-bottom:1px solid var(--line); font-size:.78rem; line-height:1.5; color:var(--muted); }
 .research-stat-row strong { font-size:inherit; font-weight:500; color:var(--text); }

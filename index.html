@@ -145,6 +145,18 @@
       <p class="settings-controls">W/S: thrust · A/D: turn<br>Hold LMB: follow cursor · Release: coast<br>B: Build · P / Escape: Pause</p>
       <details id="advancedSettings" class="advanced-settings"><summary>Training, progress &amp; playtest tools</summary>
       <div id="saveStatus" class="save-status">LOCAL SAVE READY</div>
+      <section class="playtest-data save-code" aria-label="Save code">
+        <div>
+          <strong>SAVE CODE</strong>
+          <small id="saveCodeStatus">Move progress to another browser</small>
+        </div>
+        <button id="copySaveCodeButton" class="secondary compact-button">Copy</button>
+        <button id="loadSaveCodeButton" class="secondary compact-button">Load</button>
+        <div id="saveCodeRow" class="save-code-row hidden">
+          <input id="saveCodeInput" type="text" placeholder="Paste save code" autocomplete="off" spellcheck="false" aria-label="Save code">
+          <button id="applySaveCodeButton" class="secondary compact-button">Load</button>
+        </div>
+      </section>
       <section class="playtest-data" aria-label="Playtest data">
         <div>
           <strong>PLAYTEST DATA</strong>
@@ -410,6 +422,8 @@
   <script src="attack-vfx.js"></script>
   <script src="fire-vfx.js"></script>
   <script src="cold-vfx.js"></script>
+  <script src="swarm-lightning.js"></script>
+  <script src="swarm-lightning-vfx.js"></script>
   <script src="space-backdrop.js"></script>
   <script src="playtest-recorder.js"></script>
   <script src="hud-feedback.js"></script>

@@ -216,6 +216,37 @@
       256
     ]
   },
+  "swarmArc": {
+    "source": "modules/swarm-arc-v1.png",
+    "sha256": "7b356c85c31169d5778b44f0c1bd423ee7be9bd78dc498a5cec0dd7db109f333",
+    "sourceSize": [
+      1254,
+      1254
+    ],
+    "solidBounds": [
+      310,
+      277,
+      944,
+      847
+    ],
+    "crop": [
+      308,
+      275,
+      946,
+      849
+    ],
+    "pivot": [
+      627,
+      627
+    ],
+    "tileScale": 0.00138,
+    "bodyRadiusInTiles": 0.48417551239194234,
+    "transparentPixels": 1379515,
+    "exportSize": [
+      256,
+      230
+    ]
+  },
   "scatter": {
     "source": "modules/scatter-array-v28.png",
     "sha256": "76789753087c91a800b7005e06040cb281560c02eb62353577f541ad8afb375f",

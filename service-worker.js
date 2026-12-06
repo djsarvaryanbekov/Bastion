@@ -24,6 +24,8 @@ var APP_SHELL = [
   "./weapon-feedback.js",
   "./ship-handling.js",
   "./weapon-muzzles.js",
+  "./swarm-lightning.js",
+  "./swarm-lightning-vfx.js",
   "./combat-feedback.js",
   "./ship-debris.js",
   "./shield-vfx.js",

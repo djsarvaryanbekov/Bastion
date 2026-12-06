@@ -6,6 +6,7 @@
   "rail": { "source": "modules/rail-lance-v1.png", "pivot": [627,970], "scale": 0.00130426276547, "bodyTop": 774, "rotates": true, "forward": -90, "mount": true },
   "laser": { "source": "modules/piercing-laser-v2.png", "pivot": [627,800], "scale": 0.00084645336042, "bodyTop": 525, "rotates": true, "forward": -90, "mount": true },
   "arc": { "source": "modules/arc-emitter-v16.png", "pivot": [627,712], "scale": 0.00138, "bodyTop": 430, "rotates": true, "forward": -90, "mount": true, "movingPolygon": [[595,351],[660,351],[672,412],[698,435],[718,528],[742,561],[767,688],[765,736],[799,774],[786,855],[740,891],[515,891],[469,855],[454,774],[487,735],[487,688],[510,560],[532,528],[552,435],[583,412]] },
+  "swarmArc": { "source": "modules/swarm-arc-v1.png", "pivot": [627,627], "scale": 0.00138, "bodyTop": 400, "rotates": true, "forward": -90, "mount": true },
   "scatter": { "source": "modules/scatter-array-v28.png", "pivot": [972,565], "scale": 0.00074638680931, "bodyLeft": 610, "rotates": true, "forward": 180, "mount": true },
   "flak": { "source": "modules/flak-battery-v6.png", "pivot": [730,790], "bodyTop": 455, "rotates": true, "forward": -90, "mount": true, "movingPolygon": [[636,160],[870,160],[949,264],[951,353],[933,545],[982,594],[986,802],[942,856],[870,885],[610,885],[550,835],[550,819],[484,819],[484,906],[409,969],[153,969],[60,875],[57,654],[112,550],[159,486],[237,458],[314,458],[394,506],[482,574],[484,612],[551,612],[583,551],[589,363],[582,347],[582,275]] },
   "pulse": { "source": "modules/pulse-nova-v1.png", "span": 0.82 },

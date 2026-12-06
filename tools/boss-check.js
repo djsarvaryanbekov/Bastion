@@ -75,7 +75,7 @@ game.assaultClock = 10;
 game.updateSpawner(1);
 assert.equal(game.ambientSpawnClock, 9.4, "Boss fights must reduce the incoming rate to sixty percent without stopping it.");
 assert.equal(game.assaultClock, 9.4);
-assert.ok(bossShots.some((shot) => shot[5] === 320) && bossShots.some((shot) => shot[5] === 185),
+assert.ok(bossShots.some((shot) => shot[5] === 400) && bossShots.some((shot) => shot[5] === 240),
   "First boss must alternate aimed pressure with slower radial volleys.");
 assert.ok(bossShots.length < 90, "First boss projectile pressure must remain bounded.");
 assert.ok(Math.hypot(game.boss.x, game.boss.y) < 250, "The boss must approach short-range weapons.");
@@ -120,8 +120,9 @@ for (let encounter = 2; encounter <= 16; encounter += 1) {
     "Boss health must keep progressing past encounter ten without numeric explosion.");
   lastBossHp = game.boss.maxHp;
   assert.equal(game.boss.variant, ["ring", "pursuer", "storm"][(encounter - 1) % 3]);
-  assert.ok(game.boss.speed <= 120);
-  assert.ok(game.boss.shotCount <= 18);
+  // Fastest boss (Pursuer, 180) plus the capped per-encounter gain (6 × 4); densest ring (Storm) tops out at 22 lanes.
+  assert.ok(game.boss.speed <= 204);
+  assert.ok(game.boss.shotCount <= 22);
   assert.ok(game.boss.reward <= 120);
   game.killEnemy(game.boss);
   if (encounter === 16) break;

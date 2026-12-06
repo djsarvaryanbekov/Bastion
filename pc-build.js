@@ -54,8 +54,10 @@
       var core = grid.querySelector('.build-cell[data-x="0"][data-y="0"]');
       if (!core) return;
       var bounds = viewport.getBoundingClientRect(), center = core.getBoundingClientRect();
-      viewport.scrollLeft += (center.left + center.right - bounds.left - bounds.right) / 2;
-      viewport.scrollTop += (center.top + center.bottom - bounds.top - bounds.bottom) / 2;
+      // The stage is scaled to the window: bounding boxes are in window pixels, scroll offsets in layout pixels.
+      var windowPixelsPerLayoutPixel = bounds.width / viewport.offsetWidth || 1;
+      viewport.scrollLeft += (center.left + center.right - bounds.left - bounds.right) / 2 / windowPixelsPerLayoutPixel;
+      viewport.scrollTop += (center.top + center.bottom - bounds.top - bounds.bottom) / 2 / windowPixelsPerLayoutPixel;
     }
     function fitLayout() {
       var state = api.buildState();
@@ -137,11 +139,14 @@
         families.appendChild(item);
         if (focusedType === family.type) item.focus({preventScroll:true});
       });
-      treeButton.hidden = !state.installed || state.type === "core";
+      var evolvesFrom = state.type !== "core" && api.modules[state.type].evolvesFrom;
+      treeButton.hidden = !state.installed || state.type === "core" || Boolean(evolvesFrom);
       var name = state.type === "core" ? tr("Core") : api.modules[state.type].name;
       mode.textContent = state.installed ? tr("INSPECT INSTALLED MODULE") : tr("ADD A MODULE");
       title.textContent = state.installed ? tr("{name} selected", { name: name }) : tr("Place {name}", { name: name });
-      instruction.textContent = state.installed
+      instruction.textContent = state.installed && evolvesFrom
+        ? tr("{name} cards strengthen it too.", { name: api.modules[evolvesFrom].name })
+        : state.installed
         ? (state.type === "core" ? tr("The core anchors your ship. Select another installed module to upgrade it, or choose a library item to add a copy.") : tr("Upgrade this family from the inspector. Removing a module gives no refund and must keep the ship connected."))
         : tr("Choose a + beside the ship to attach a copy, or drag it from the library. Click an installed module to inspect it.");
     }

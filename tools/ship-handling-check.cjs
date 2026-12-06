@@ -55,8 +55,9 @@ function inputs(mode, g, heading = Math.PI / 2) {
   api.mouseInput.active = mode === "mouse"; api.mobileInput.active = mode === "touch";
   if(mode === "keyboard") api.keys.KeyD = true;
   api.mobileInput.x = Math.sin(heading); api.mobileInput.y = -Math.cos(heading); api.mobileInput.magnitude = 1;
-  api.mouseInput.x = 960 + (g.ship.x - g.camera.x) * g.camera.zoom + Math.sin(heading) * 200;
-  api.mouseInput.y = 540 + (g.ship.y - g.camera.y) * g.camera.zoom - Math.cos(heading) * 200;
+  // 640, 360 is the centre of the 1280x720 game stage, where the camera keeps the ship.
+  api.mouseInput.x = 640 + (g.ship.x - g.camera.x) * g.camera.zoom + Math.sin(heading) * 200;
+  api.mouseInput.y = 360 + (g.ship.y - g.camera.y) * g.camera.zoom - Math.cos(heading) * 200;
 }
 function game(shape = compact, core = "standard") {
   api.save.campaign.selectedCore = core;

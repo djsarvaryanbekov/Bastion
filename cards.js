@@ -11,7 +11,6 @@
   var OFFER_SIZE = 3;
   var DIVIDEND_CAP = 25;
   var VOLATILE_RADIUS = 60;
-  var RARITIES = ["common", "rare", "epic", "duo"];
   // Doctrines are rule changers offered only after boss waves; scarcity is what lets them be strong.
   var DOCTRINE_CAP = 3;
   // Doctrines are parked (2026-11-13): their cards and effects stay in the game, but no break offers them.
@@ -38,13 +37,23 @@
     returnMultiplier: 3, returnMax: 6, returnRange: 520,
     layoutRefresh: .25
   };
-  // Rarity weights ease from early to late runs so rare and epic picks appear more often as waves climb.
-  var EARLY_WEIGHTS = { common: 75, rare: 22, epic: 3, duo: 22 };
-  var LATE_WEIGHTS = { common: 50, rare: 35, epic: 15, duo: 35 };
-  var LATE_WEIGHT_WAVE = 15;
+  // Card rarity is Slay the Spire's card reward, copied with its numbers (research/card-chances-2026-12-06).
+  // Each card rolls 0-99 plus a hidden offset: below 3 it is epic, below 40 rare, otherwise common. The offset starts
+  // at +5, drops by 1 for every common dealt (to -40 at most) and goes back to +5 whenever an epic is dealt, so an epic
+  // never comes right after another and a long run of commons makes the next one ever more likely. Boss hands are all epic.
+  var EPIC_CHANCE = 3;
+  var RARE_CHANCE = 37;
+  var RARE_OFFSET_START = 5;
+  var RARE_OFFSET_STEP = 1;
+  var RARE_OFFSET_MIN = -40;
+  // Duos share the rare tier. A tier with nothing left to deal hands its slot to the nearest tier that has cards.
+  var TIER_OF = { common: "common", rare: "rare", duo: "rare", epic: "epic" };
+  var TIER_FALLBACK = { common: ["common", "rare", "epic"], rare: ["rare", "common", "epic"], epic: ["epic", "rare", "common"] };
   var INSTALLED_FAMILY_WEIGHT = 2;
   // Weapon cards are the bread-and-butter picks, so each counts slightly more than a single generic card.
   var FAMILY_CARD_WEIGHT = 1.5;
+  // A ready evolution takes the middle of the hand.
+  var EVOLUTION_SLOT = 1;
 
   function percent(value) { return Math.round(Math.abs(value) * 100); }
 
@@ -55,6 +64,7 @@
   // doctrine cards appear only in the post-boss Doctrine pick. retired: still folds old picks, never offered.
   // icon: a module type (shown with its module art) or a symbol key drawn by the card UI.
   // minWeapons: the card needs at least that many weapon modules on the ship.
+  // evolution cards hand over a module (grants) instead of a modifier; the game decides when one is ready.
   var CARD_DEFS = [
     { id: "calibration", rarity: "common", maxStacks: 5, family: true, effects: [{ key: "damage", add: .20 }],
       name: function (v) { return tr("{module} Calibration", v); },
@@ -167,6 +177,11 @@
       name: function () { return tr("Return to Sender"); },
       text: function (v) { return tr("Enemy shots destroyed by Flak fly back as shrapnel for {amount}× their damage", v); } },
 
+    // Evolutions: the fully upgraded module grows into a new one.
+    { id: "evolveArc", icon: "swarmArc", kind: "evolution", rarity: "epic", maxStacks: 1, grants: "swarmArc", effects: [],
+      name: function () { return tr("Tempest Emitter"); },
+      text: function () { return tr("New module. Lightning runs through everyone nearby, with no jump limit"); } },
+
     // Doctrines: one pick after boss waves; most change a rule and carry a cost.
     { id: "castaway", icon: "wreck", kind: "doctrine", rarity: "doctrine", maxStacks: 1, effects: [{ key: "castaway", add: TUNING.castawayLife }],
       name: function () { return tr("Castaway Protocol"); },
@@ -251,7 +266,7 @@
 
   function describe(pick, moduleName) {
     var def = BY_ID[pick.id];
-    var first = def.effects[0];
+    var first = def.effects[0] || { add: 0 };
     var second = def.effects[1];
     var vars = {
       module: def.family ? moduleName(pick.family) : "",
@@ -265,15 +280,19 @@
     return { name: def.name(vars), text: def.text(vars), rarity: def.rarity, maxStacks: def.maxStacks, kind: kindOf(def), pair: def.pair || null, icon: def.icon || "" };
   }
 
-  function rarityWeights(wave) {
-    var t = Math.min(1, Math.max(0, (wave - 1) / (LATE_WEIGHT_WAVE - 1)));
-    var weights = {};
-    RARITIES.forEach(function (rarity) { weights[rarity] = EARLY_WEIGHTS[rarity] + (LATE_WEIGHTS[rarity] - EARLY_WEIGHTS[rarity]) * t; });
-    return weights;
+  function rollRarity(offset, rng) {
+    var roll = Math.floor(rng() * 100) + offset;
+    if (roll < EPIC_CHANCE) return "epic";
+    return roll < EPIC_CHANCE + RARE_CHANCE ? "rare" : "common";
   }
 
-  // options: { wave, picks, installed: [types], available: [types], weapons: [weapon types], pairs: [pairKey],
-  //            seenDuos: [ids], guaranteeRare, doctrine, size, rng }
+  function offsetAfter(offset, tier) {
+    if (tier === "epic") return RARE_OFFSET_START;
+    return tier === "common" ? Math.max(RARE_OFFSET_MIN, offset - RARE_OFFSET_STEP) : offset;
+  }
+
+  // options: { picks, installed: [types], available: [types], weapons: [weapon types], pairs: [pairKey], seenDuos: [ids],
+  //            evolutions: [ids ready now], declinedEvolutions: [ids], rareOffset, boss, doctrine, size, rng }
   function candidates(options) {
     var installed = options.installed || [];
     var available = options.available || [];
@@ -283,6 +302,11 @@
     var list = [];
     CARD_DEFS.forEach(function (def) {
       if (def.retired || kindOf(def) === "doctrine") return;
+      if (kindOf(def) === "evolution") {
+        if ((options.evolutions || []).indexOf(def.id) < 0) return;
+        list.push({ pick: { id: def.id }, rarity: def.rarity, kind: "evolution", weight: 1 });
+        return;
+      }
       if (def.requires && !usable(def.requires)) return;
       if (def.installed && !def.installed.every(onShip)) return;
       if (def.installedAny && !def.installedAny.some(onShip)) return;
@@ -312,37 +336,61 @@
     }).map(function (def) { return { pick: { id: def.id }, rarity: def.rarity, kind: "doctrine", weight: 1 }; });
   }
 
-  function weightedPick(eligible, weights, rng) {
-    var total = eligible.reduce(function (sum, entry) { return sum + entry.weight * weights[entry.rarity]; }, 0);
+  function weightedPick(eligible, rng) {
+    var total = eligible.reduce(function (sum, entry) { return sum + entry.weight; }, 0);
     var roll = rng() * total;
     for (var i = 0; i < eligible.length; i += 1) {
-      roll -= eligible[i].weight * weights[eligible[i].rarity];
+      roll -= eligible[i].weight;
       if (roll <= 0) return eligible[i];
     }
     return eligible[eligible.length - 1];
   }
 
-  function roll(options) {
+  function nearestTier(pool, tier) {
+    for (var i = 0; i < TIER_FALLBACK[tier].length; i += 1) {
+      var wanted = TIER_FALLBACK[tier][i];
+      var found = pool.filter(function (entry) { return TIER_OF[entry.rarity] === wanted; });
+      if (found.length) return found;
+    }
+    return pool;
+  }
+
+  // Deals one hand and returns it with the rare offset after it, which the caller keeps for the next hand.
+  function deal(options) {
     var rng = options.rng || Math.random;
     var size = options.size || OFFER_SIZE;
-    var weights = rarityWeights(options.wave || 1);
-    weights.doctrine = 1;
+    var offset = options.rareOffset === undefined ? RARE_OFFSET_START : options.rareOffset;
     var pool = options.doctrine ? doctrineCandidates(options.picks) : candidates(options);
     var offer = [];
     var take = function (entry) {
       offer.push(entry.pick);
       var key = pickKey(entry.pick);
       pool = pool.filter(function (other) { return pickKey(other.pick) !== key; });
+      if (!options.doctrine) offset = offsetAfter(offset, TIER_OF[entry.rarity]);
     };
+    if (options.doctrine) {
+      while (offer.length < size && pool.length) take(weightedPick(pool, rng));
+      return { offer: offer, rareOffset: offset };
+    }
     // An earned duo is shown at least once, because ~19 picks at 1-of-3 would otherwise hide it.
     var seen = options.seenDuos || [];
-    var unseenDuos = options.doctrine ? [] : pool.filter(function (entry) { return entry.kind === "duo" && seen.indexOf(entry.pick.id) < 0; });
-    if (unseenDuos.length) take(unseenDuos[Math.floor(rng() * unseenDuos.length) % unseenDuos.length]);
-    while (offer.length < size && pool.length) {
-      var rareOnly = options.guaranteeRare && !options.doctrine && !offer.length && pool.some(function (entry) { return entry.rarity !== "common"; });
-      take(weightedPick(rareOnly ? pool.filter(function (entry) { return entry.rarity !== "common"; }) : pool, weights, rng));
+    var unseenDuos = pool.filter(function (entry) { return entry.kind === "duo" && seen.indexOf(entry.pick.id) < 0; });
+    // A ready evolution is shown for certain until the player has passed it up once. It counts as the hand's first epic.
+    var declined = options.declinedEvolutions || [];
+    var evolution = pool.find(function (entry) { return entry.kind === "evolution" && declined.indexOf(entry.pick.id) < 0; });
+    if (evolution) {
+      pool = pool.filter(function (entry) { return entry !== evolution; });
+      size -= 1;
+      offset = offsetAfter(offset, "epic");
     }
-    return offer;
+    if (unseenDuos.length) take(unseenDuos[Math.floor(rng() * unseenDuos.length) % unseenDuos.length]);
+    while (offer.length < size && pool.length) take(weightedPick(nearestTier(pool, options.boss ? "epic" : rollRarity(offset, rng)), rng));
+    if (evolution) offer.splice(Math.min(EVOLUTION_SLOT, offer.length), 0, evolution.pick);
+    return { offer: offer, rareOffset: offset };
+  }
+
+  function roll(options) {
+    return deal(options).offer;
   }
 
   function rerollCost(wave, rerolls) {
@@ -372,7 +420,14 @@
     globalMod: globalMod,
     applyDefinition: applyDefinition,
     describe: describe,
-    rarityWeights: rarityWeights,
+    EPIC_CHANCE: EPIC_CHANCE,
+    RARE_CHANCE: RARE_CHANCE,
+    RARE_OFFSET_START: RARE_OFFSET_START,
+    RARE_OFFSET_STEP: RARE_OFFSET_STEP,
+    RARE_OFFSET_MIN: RARE_OFFSET_MIN,
+    rollRarity: rollRarity,
+    offsetAfter: offsetAfter,
+    deal: deal,
     roll: roll,
     rerollCost: rerollCost,
     pickKey: pickKey,

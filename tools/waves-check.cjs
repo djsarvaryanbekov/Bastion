@@ -25,6 +25,14 @@ assert.ok(Waves.get(21).pressureAt > Waves.get(20).pressureAt);
 assert.equal(Waves.pressureTime(1, 0), 0);
 assert.ok(Waves.pressureTime(1, 30) > 0 && Waves.pressureTime(1, 30) < Waves.get(2).pressureAt, "In-wave ramp stays below the next wave");
 assert.equal(Waves.pressureTime(5, 999), Waves.get(5).pressureAt, "Boss waves hold pressure");
+assert.equal(Waves.spawnRate(1), 1, "Wave 1 is fought with the single starter gun at the endless arrival rate");
+for (let wave = 2; wave <= 4; wave += 1) assert.ok(Waves.spawnRate(wave) > 1, "Short early waves pack their arrivals closer");
+assert.equal(Waves.spawnRate(21), 1, "Endless waves keep the endless arrival rate");
+for (const wave of [5, 10, 15, 20, 25]) {
+  const support = Waves.bossSupport(wave);
+  assert.ok(support.marks.length > 0 && support.squads > 0, "Every boss wave has support pushes");
+  support.marks.forEach((mark, index) => assert.ok(mark > 0 && mark < (index ? support.marks[index - 1] : 1), "Support marks fall with the boss's HP"));
+}
 
 // Director inside the real game.
 const harness = fs.readFileSync(".artifact_build/runtime-check.js", "utf8");
@@ -41,6 +49,8 @@ const bootstrap = {
 };
 vm.runInNewContext(harness.slice(0, harness.indexOf("let installPromptCalls")) + "\nglobalThis.runtime = sandbox;", bootstrap);
 const api = bootstrap.runtime.__wavesTest;
+const cardsApi = bootstrap.runtime.DriftCards;
+const cardTier = pick => cardsApi.BY_ID[pick.id].rarity === "duo" ? "rare" : cardsApi.BY_ID[pick.id].rarity;
 const STEP = 1 / 30;
 const reset = () => { api.activate(null); Object.assign(api.save, api.defaultSave()); };
 const tick = (game, seconds) => {
@@ -76,14 +86,15 @@ assert.equal(game.nextBossAt, Infinity);
 assert.equal(game.wavePhase, "combat");
 
 // Timer stops new spawns only; the living swarm stays until destroyed; then the break starts.
-tickAlive(game, 29);
+tickAlive(game, Waves.get(1).duration - 1);
 assert.equal(game.wavePhase, "combat");
-assert.ok(game.enemies.length > 0, "Wave 1 spawned enemies");
+assert.ok(game.totalEnemiesSpawned > 0, "Wave 1 spawned enemies");
+// A far straggler outlives the timer and keeps the sweep open (the starter gun can clear the rest of the short
+// wave 1 before its timer runs out). It is pulled in, and cannot reach weapon range within this window.
+const straggler = game.spawnEnemy("bulwark", game.ship.x + 3000, game.ship.y);
 tickAlive(game, 1.1);
 assert.equal(game.wavePhase, "sweep");
 assert.ok(game.livingEnemyCount() > 0, "The swarm survives the timer");
-// A far straggler keeps the sweep open and is pulled in (it cannot reach weapon range within this window).
-const straggler = game.spawnEnemy("bulwark", game.ship.x + 3000, game.ship.y);
 const spawnedAtSweep = game.totalEnemiesSpawned;
 tickAlive(game, 5);
 assert.equal(game.totalEnemiesSpawned, spawnedAtSweep, "No new enemies arrive during the sweep");
@@ -127,8 +138,10 @@ assert.ok(game.pressureClock() >= Waves.get(2).pressureAt);
 game.state = "intermission"; game.cardPicked = false; game.rerolls = 0; game.matter = 3;
 assert.equal(game.rerollCards(), false);
 game.matter = 100;
+const offsetBeforeReroll = game.rareOffset;
 assert.equal(game.rerollCards(), true);
 assert.equal(game.matter, 100 - (3 + game.wave));
+assert.equal(game.rareOffset, game.cardOffer.reduce((offset, pick) => cardsApi.offsetAfter(offset, cardTier(pick)), offsetBeforeReroll), "A reroll moves the hidden offset like any hand");
 game.state = "playing";
 
 // Boss waves are untimed and end on the boss kill.
@@ -139,14 +152,33 @@ api.startNextWave();
 assert.equal(game.wave, 5);
 tickAlive(game, 9);
 assert.ok(game.boss && !game.boss.dead, "Boss arrives after the warning");
-tickAlive(game, 60);
+// A living boss gets no stream of support: one push arrives each time its HP passes a mark.
+const boss = game.boss;
+const holdBoss = (seconds, hp) => {
+  for (let i = 0; i < Math.ceil(seconds / STEP) && game.state === "playing"; i += 1) { keepAlive(game); boss.hp = hp; game.update(STEP); }
+};
+let spawnedSoFar = game.totalEnemiesSpawned;
+holdBoss(60, boss.maxHp);
+assert.equal(game.totalEnemiesSpawned, spawnedSoFar, "A boss at full HP gets no stream of support");
 assert.equal(game.wavePhase, "combat", "Boss waves do not end on time");
+for (const mark of Waves.bossSupport(5).marks) {
+  holdBoss(1, boss.maxHp * mark);
+  const pushed = game.totalEnemiesSpawned - spawnedSoFar;
+  assert.ok(pushed > 0, "The boss's HP passing a mark brings a push of support");
+  holdBoss(20, boss.maxHp * mark);
+  assert.equal(game.totalEnemiesSpawned - spawnedSoFar, pushed, "One push per mark, then nothing until the next");
+  spawnedSoFar = game.totalEnemiesSpawned;
+}
+holdBoss(20, boss.maxHp * .1);
+assert.equal(game.totalEnemiesSpawned, spawnedSoFar, "No support after the last mark");
 game.damageEnemy(game.boss, game.boss.hp + (game.boss.shield || 0) + 1, game.boss.x, game.boss.y);
 assert.equal(game.wavePhase, "sweep", "Boss kill hands over to the sweep");
 destroySwarm(game);
 tickAlive(game, 1.6);
 assert.equal(game.state, "intermission");
 assert.equal(game.bossesDefeated, 1);
+assert.ok(game.cardOffer.some(pick => cardTier(pick) === "epic") && game.cardOffer.every(pick => cardTier(pick) !== "common"), "The boss break deals an epic hand");
+assert.equal(game.rareOffset, cardsApi.RARE_OFFSET_START, "...and its epic resets the hidden offset");
 
 // Final wave: boss HP scaled, kill wins, continue goes to endless waves.
 game.cardPicked = true;
@@ -178,6 +210,25 @@ const bulwark = game.spawnEnemy("bulwark", game.ship.x - 300, game.ship.y);
 assert.ok(Math.abs(bulwark.maxHp - 130 * scale11.hp) < 1e-9 && !bulwark.maxShield, "Bulwark durability is plain HP (former 85 HP + 45 shield) and scales with the wave");
 const endlessScout = endless.spawnEnemy("scout", 300, 0);
 assert.equal(endlessScout.maxHp, 12, "Endless enemies keep fixed stats");
+
+// Toughness holds through a stage and steps up right after its boss; rewards still grow every wave.
+let bossesBefore = 0;
+for (let wave = 1; wave <= 30; wave += 1) {
+  assert.equal(Waves.stageOf(wave), bossesBefore, "Wave " + wave + " is in the stage after " + bossesBefore + " bosses");
+  if (wave > 1) {
+    const scale = Waves.enemyScale(wave);
+    const before = Waves.enemyScale(wave - 1);
+    if (Waves.isBossWave(wave - 1)) assert.ok(scale.hp > before.hp && scale.damage > before.damage, "Enemies step up after the boss of wave " + (wave - 1));
+    else assert.ok(scale.hp === before.hp && scale.damage === before.damage, "Wave " + wave + " keeps the strength of wave " + (wave - 1));
+    assert.ok(scale.reward > before.reward, "Wave " + wave + " pays more than wave " + (wave - 1));
+  }
+  if (Waves.isBossWave(wave)) bossesBefore += 1;
+}
+// Until the first boss the starter cannon kills drones and scouts in one shot.
+game.wave = 5;
+for (const type of ["drone", "scout"]) {
+  assert.ok(game.spawnEnemy(type, game.ship.x + 300, game.ship.y).maxHp <= api.MODULES.cannon.damage, "One cannon shot kills a wave 5 " + type);
+}
 
 // Banking during the break settles as a retired run, never as a crash or loss.
 game.state = "intermission";

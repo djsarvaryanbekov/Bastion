@@ -12,6 +12,7 @@ Integration update: the user subsequently requested using these existing images 
 | Rail Lance | [v1](modules/rail-lance-v1.png) |
 | Piercing Laser | [v2](modules/piercing-laser-v2.png) |
 | Arc Emitter | [v16](modules/arc-emitter-v16.png) |
+| Tempest Emitter (Arc evolution, was Whole Swarm) | [v1 PNG](modules/swarm-arc-v1.png), [editable SVG](modules/swarm-arc-v1.svg) |
 | Scatter Array | [v28](modules/scatter-array-v28.png) |
 | Flak Battery | [v6](modules/flak-battery-v6.png) |
 | Pulse Nova | [v1](modules/pulse-nova-v1.png) |
@@ -92,3 +93,7 @@ Build `2026.10.16-cryo-reliability-48` checks Rail/Cryo travel through small ene
 Build `2026.10.17-cryo-missile-49` adds [Cryo + Missile cold payloads](modules/projectiles/cryo-missile-v1/README.md): edge adjacency gives existing missile blasts a brief, weaker chill. Cyan warheads/trails, compact ice bursts and the existing enemy frost show the effect; Build previews distinguish Missile control from Rail Shatter. Rail's existing +25% conditional bonus remains. This pass is integrated for user review, without implied final visual approval.
 The user rejected build 39's flame stamps and the later unpromoted cloudy texture direction;
 both are preserved in the task experiments. Module artwork is unchanged.
+
+## Tempest Emitter, the Arc evolution — 2026-12-04
+
+[v1](modules/swarm-arc-v1.png) is the evolution module's picture ([SVG](modules/swarm-arc-v1.svg), [history](modules/README.md)). It was tested in `outputs/experiments/2026-12-04-arc-evolution/` as Whole Swarm. On 2026-12-06 the user had it merged into the main game (build 77) and renamed it Tempest Emitter («Грозовой излучатель»). The files keep the swarm-arc name.

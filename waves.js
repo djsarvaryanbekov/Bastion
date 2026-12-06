@@ -16,11 +16,15 @@
   // pressureAt reuses the endless spawner's clock (ENEMY_PHASES.at, seconds), so wave N fights the same
   // enemy mix the endless run reaches at that time. Boss waves end on the boss kill, not on duration.
   // The wave after each boss starts below that boss wave: a breather to enjoy the build before the climb resumes.
+  // Waves 1-4 are short, so the first cards and Build come within about half a minute and the first boss after
+  // about two. spawnRate packs a wave's arrivals into its shorter window: the swarm gets denser, not smaller.
+  // Wave 1 is fought with the single starter gun, so packing it would only stretch its sweep; it is short instead,
+  // and its clearBonus pays what its missing arrivals would have, so the first Build keeps its Matter.
   var WAVE_DEFS = [
-    { duration: 30, pressureAt: 0, boss: null },
-    { duration: 35, pressureAt: 30, boss: null },
-    { duration: 40, pressureAt: 60, boss: null },
-    { duration: 45, pressureAt: 100, boss: null },
+    { duration: 15, pressureAt: 0, boss: null, clearBonus: 40 },
+    { duration: 20, pressureAt: 30, boss: null, spawnRate: 1.75 },
+    { duration: 25, pressureAt: 60, boss: null, spawnRate: 1.6 },
+    { duration: 30, pressureAt: 100, boss: null, spawnRate: 1.5 },
     { duration: null, pressureAt: 140, boss: "mini" },
     { duration: 45, pressureAt: 120, boss: null },
     { duration: 50, pressureAt: 230, boss: null },
@@ -60,6 +64,20 @@
     return def.pressureAt + (get(wave + 1).pressureAt - def.pressureAt) * IN_WAVE_RAMP * progress;
   }
 
+  // How fast arrivals come compared with the endless spawner at the same pressure.
+  function spawnRate(wave) {
+    return get(wave).spawnRate || 1;
+  }
+
+  // While a boss lives, its support does not stream in: each time the boss's HP falls past a mark, one push of
+  // `squads` assault squads arrives. A slow fight then gets no more enemies than a fast one. Squads grow with the
+  // wave's enemy phase, so later pushes are bigger.
+  var BOSS_SUPPORT = { marks: [.8, .6, .4, .2], squads: 1 };
+
+  function bossSupport(wave) {
+    return get(wave).bossSupport || BOSS_SUPPORT;
+  }
+
   function isBossWave(wave) {
     return Boolean(get(wave).boss);
   }
@@ -69,20 +87,46 @@
   }
 
   function clearBonus(wave) {
-    return 5 + 2 * wave;
+    var bonus = get(wave).clearBonus;
+    return bonus === undefined ? 5 + 2 * wave : bonus;
   }
 
   // Enemies grow with the run so the build has to keep up; rewards grow slower than toughness.
   var ENEMY_HP_PER_WAVE = .08;
   var ENEMY_DAMAGE_PER_WAVE = .04;
   var ENEMY_REWARD_PER_WAVE = .03;
+  // By this wave a ship has the modules it wants and its Matter income doubles with the swarm, so from here
+  // on enemies toughen about three times faster to keep the second half of the run a fight.
+  var LATE_WAVES_START = 10;
+  var LATE_ENEMY_HP_PER_WAVE = .25;
+  var LATE_ENEMY_DAMAGE_PER_WAVE = .1;
+  // Toughness moves in stages that end on a boss wave (every fifth wave, here and in endlessDef). An ordinary enemy
+  // keeps one strength through a stage and steps up right after the boss, so the player feels the jump instead of a
+  // creep. Waves 1-5 keep base stats, where the starter cannon kills drones and scouts in one shot; each later stage
+  // plays at the ramp's value for its middle wave, so it is as hard on average as the old per-wave ramp.
+  var STAGE_WAVES = ENDLESS_BOSS_EVERY;
+
+  function toughnessRamp(wave) {
+    var steps = Math.max(0, wave - 1);
+    var earlySteps = Math.min(steps, LATE_WAVES_START - 1);
+    var lateSteps = steps - earlySteps;
+    return {
+      hp: 1 + ENEMY_HP_PER_WAVE * earlySteps + LATE_ENEMY_HP_PER_WAVE * lateSteps,
+      damage: 1 + ENEMY_DAMAGE_PER_WAVE * earlySteps + LATE_ENEMY_DAMAGE_PER_WAVE * lateSteps
+    };
+  }
+
+  function stageOf(wave) {
+    return Math.floor((Math.max(1, Math.floor(wave)) - 1) / STAGE_WAVES);
+  }
 
   function enemyScale(wave) {
-    var steps = Math.max(0, Math.floor(wave) - 1);
+    var stage = stageOf(wave);
+    var toughness = stage ? toughnessRamp(stage * STAGE_WAVES + Math.ceil(STAGE_WAVES / 2)) : { hp: 1, damage: 1 };
     return {
-      hp: 1 + ENEMY_HP_PER_WAVE * steps,
-      damage: 1 + ENEMY_DAMAGE_PER_WAVE * steps,
-      reward: 1 + ENEMY_REWARD_PER_WAVE * steps
+      hp: toughness.hp,
+      damage: toughness.damage,
+      reward: 1 + ENEMY_REWARD_PER_WAVE * Math.max(0, Math.floor(wave) - 1)
     };
   }
 
@@ -90,9 +134,12 @@
     WAVE_COUNT: WAVE_COUNT,
     get: get,
     pressureTime: pressureTime,
+    spawnRate: spawnRate,
+    bossSupport: bossSupport,
     isBossWave: isBossWave,
     isFinalWave: isFinalWave,
     clearBonus: clearBonus,
+    stageOf: stageOf,
     enemyScale: enemyScale
   };
 });

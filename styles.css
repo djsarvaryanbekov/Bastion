@@ -87,7 +87,7 @@
     #pauseOverlay { z-index: 40; }
     .crash-overlay { z-index: 100; }
 
-    .wave-panel { width: min(980px, 96vw); text-align: center; }
+    .wave-panel { width: min(980px, 96cqw); text-align: center; }
 
     .card-choices {
       display: grid;
@@ -117,7 +117,7 @@
     .wave-card.rarity-rare { border-top-color: var(--cyan); }
     .wave-card.rarity-epic { border-top-color: var(--violet); }
     .wave-card-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 auto; }
-    .wave-card-icon .module-glyph { width: 44px; height: 44px; }
+    .wave-card-icon .module-glyph { width: 44px; height: 44px; margin: 0; }
     .wave-card-stack { margin-top: auto; }
     .wave-actions .primary:disabled { opacity: .35; filter: grayscale(1); }
     .wave-card strong { font-size: 1.05rem; }
@@ -140,7 +140,7 @@
     .wave-card.rarity-doctrine .wave-card-rarity { color: var(--gold); }
     .wave-card-icon.pair { width: 92px; gap: 4px; grid-auto-flow: column; }
     .card-owned { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
-    .panel.wave-panel { width: min(1040px, 96vw); height: auto; align-self: center; padding: 26px 32px 30px; }
+    .panel.wave-panel { width: min(1040px, 96cqw); height: auto; align-self: center; padding: 26px 32px 30px; }
     .wave-panel .subtitle { margin: 10px auto 0; }
     .wave-card:focus-visible, .pc-game .wave-card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
     .catalog-cost.price-up, .pc-game .catalog-cost.price-up { color: #ff8a7a; }
@@ -234,6 +234,68 @@
     .pc-game .wave-card-plus { display: block; color: var(--card-accent); font-weight: 800; font-size: 1.375rem; }
     .pc-game .wave-card strong { order: 3; margin: 6px 18px 0; font-size: 1.3125rem; font-weight: 800; }
     .pc-game .wave-card-text { order: 4; margin: 10px 24px 0; font-size: .9375rem; }
+    /* Epic cards: cut corners, a turning frame, a glow, a slow sheen and a floating icon over turning rays.
+       The card is drawn by .epic-fx, because the button itself is rotated, lifted and darkened by the hand. */
+    .epic-fx { display: none; }
+    @property --epic-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+    .pc-game .card-choices .wave-card.rarity-epic, .pc-game .card-choices .wave-card.rarity-epic:not(:disabled):hover, .pc-game .card-choices .wave-card.rarity-epic.picked {
+      isolation: isolate; background: none; border-color: transparent; box-shadow: none;
+    }
+    .pc-game .rarity-epic .epic-fx { display: block; position: absolute; inset: -6px -1px -1px; z-index: -1; pointer-events: none; }
+    .pc-game .epic-fx i { position: absolute; display: block; }
+    .pc-game .epic-frame, .pc-game .epic-face {
+      --epic-cut: 24px;
+      clip-path: polygon(var(--epic-cut) 0, calc(100% - var(--epic-cut)) 0, 100% var(--epic-cut), 100% calc(100% - var(--epic-cut)), calc(100% - var(--epic-cut)) 100%, var(--epic-cut) 100%, 0 calc(100% - var(--epic-cut)), 0 var(--epic-cut));
+    }
+    .pc-game .epic-glow { inset: -10px; background: radial-gradient(closest-side, rgba(169, 135, 255, .95), rgba(118, 84, 235, .55) 62%, transparent); filter: blur(14px); opacity: .6; animation: epic-breathe 2.6s ease-in-out infinite; }
+    .pc-game .epic-frame { inset: -4px; background: conic-gradient(from var(--epic-turn), #7b4dff, #d9c6ff 12%, #7b4dff 26%, #4b2bb5 44%, #8af3ff 58%, #7b4dff 70%, #ffd9f8 86%, #7b4dff); animation: epic-turn 5s linear infinite; }
+    .pc-game .epic-face { --epic-cut: 22px; inset: 0; background: radial-gradient(130% 62% at 50% 30%, rgba(150, 108, 255, .42), transparent 72%), linear-gradient(180deg, #281b45, #130e22); }
+    .pc-game .epic-face::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 42%, rgba(255, 255, 255, .2) 50%, transparent 58%) 0 0 / 320% 100% no-repeat; animation: epic-sheen 4.2s ease-in-out infinite; }
+    /* The keyboard focus ring follows the cut corners; a plain outline would draw a rectangle around them. */
+    .pc-game .wave-card.rarity-epic:focus-visible { outline: none; }
+    .pc-game .wave-card.rarity-epic:focus-visible .epic-fx::before {
+      content: ""; position: absolute; inset: -9px; background: var(--cyan);
+      clip-path: polygon(26px 0, calc(100% - 26px) 0, 100% 26px, 100% calc(100% - 26px), calc(100% - 26px) 100%, 26px 100%, 0 calc(100% - 26px), 0 26px);
+    }
+    /* An evolution is the most special card of a run: a larger card and a faster frame, all in its module's color.
+       That color, not the purple of ordinary epics or the gold of a pick, also marks it in Build, so the card, the pick
+       and the waiting module read as one thing. --evolution is set from the module it grants. */
+    .pc-game .card-choices .wave-card.kind-evolution { --card-accent: var(--evolution); margin: 0 4px; scale: 1.07; z-index: 1; }
+    .pc-game .kind-evolution .epic-glow { inset: -20px; background: radial-gradient(closest-side, var(--evolution), transparent); filter: blur(18px); }
+    .pc-game .kind-evolution .epic-frame { inset: -6px; background: conic-gradient(from var(--epic-turn), var(--evolution), #fff 7%, var(--evolution) 18%, #0d1120 34%, var(--evolution) 50%, #0d1120 64%, var(--evolution) 80%, #fff 92%, var(--evolution)); animation-duration: 3.4s; }
+    .pc-game .kind-evolution .epic-face { background: linear-gradient(180deg, #1a2140, #0d1120); }
+    .pc-game .kind-evolution .epic-face::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 62% at 50% 31%, var(--evolution), transparent 74%); opacity: .32; }
+    .pc-game .wave-card.rarity-epic.kind-evolution .wave-card-key { border-color: var(--evolution); color: var(--evolution); }
+    .pc-game .wave-card.rarity-epic.kind-evolution .wave-card-rarity { color: var(--evolution); text-shadow: 0 0 12px var(--evolution); }
+    .pc-game .wave-card.rarity-epic.kind-evolution .wave-card-icon::before { width: 250px; height: 250px; margin: -125px 0 0 -125px; background: repeating-conic-gradient(var(--evolution) 0deg 9deg, transparent 9deg 30deg); opacity: .34; }
+    .pc-game .wave-card.rarity-epic.picked .epic-frame { background: var(--gold); animation: none; }
+    .pc-game .wave-card.rarity-epic.picked .epic-glow { background: radial-gradient(closest-side, rgba(231, 190, 103, .95), rgba(231, 190, 103, .5) 62%, transparent); }
+    .pc-game .wave-card.rarity-epic.kind-evolution.picked .epic-frame { background: var(--evolution); }
+    .pc-game .wave-card.rarity-epic.kind-evolution.picked .epic-glow { background: radial-gradient(closest-side, var(--evolution), transparent); opacity: .95; animation: none; }
+    .pc-game .wave-card.rarity-epic .wave-card-key { top: 18px; right: 20px; border-color: rgba(217, 198, 255, .45); color: #d9c6ff; }
+    .pc-game .wave-card.rarity-epic .wave-card-rarity { color: #d9c6ff; text-shadow: 0 0 10px rgba(169, 135, 255, .9); }
+    .pc-game .wave-card.rarity-epic .wave-card-icon { position: relative; background: none; }
+    .pc-game .wave-card.rarity-epic .wave-card-icon::before {
+      content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 210px; height: 210px; margin: -105px 0 0 -105px; border-radius: 50%;
+      background: repeating-conic-gradient(rgba(217, 198, 255, .3) 0deg 9deg, transparent 9deg 30deg);
+      -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 92%); mask: radial-gradient(closest-side, #000 18%, transparent 92%);
+      animation: epic-rays 26s linear infinite;
+    }
+    .pc-game .wave-card.rarity-epic .wave-card-icon .module-glyph, .pc-game .wave-card.rarity-epic .wave-card-icon .card-symbol { animation: epic-float 3.4s ease-in-out infinite; }
+    @keyframes epic-turn { to { --epic-turn: 360deg; } }
+    @keyframes epic-breathe { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
+    @keyframes epic-sheen { 0%, 35% { background-position: 140% 0; } 100% { background-position: -40% 0; } }
+    @keyframes epic-rays { to { transform: rotate(360deg); } }
+    @keyframes epic-float { 0%, 100% { transform: translateY(3px); } 50% { transform: translateY(-5px); } }
+    .pc-game.reduced-flash .epic-fx i, .pc-game.reduced-flash .epic-face::after, .pc-game.reduced-flash .rarity-epic .wave-card-icon::before, .pc-game.reduced-flash .rarity-epic .wave-card-icon > * { animation: none !important; }
+    @media (prefers-reduced-motion: reduce) { .pc-game .epic-fx i, .pc-game .epic-face::after, .pc-game .rarity-epic .wave-card-icon::before, .pc-game .rarity-epic .wave-card-icon > * { animation: none !important; } }
+    /* A granted evolution waits at the top of the catalog until it is attached. */
+    .pc-game .catalog-card.evolution { position: relative; isolation: isolate; border-color: var(--evolution); box-shadow: 0 0 14px -6px var(--evolution); }
+    .pc-game .catalog-card.evolution::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--evolution), transparent 85%); opacity: .16; pointer-events: none; }
+    .pc-game .catalog-card.evolution .catalog-cost { color: var(--evolution); }
+    .pc-game .catalog-group[data-category="evolution"] .catalog-group-title { color: var(--evolution); text-shadow: 0 0 10px var(--evolution); }
+    .pc-game .catalog-card.evolution.selected { background: transparent; box-shadow: inset 3px 0 var(--evolution), 0 0 18px -4px var(--evolution); }
+    .pc-game .catalog-card.evolution.selected::before { opacity: .3; }
     .pc-game .wave-card-pips { order: 5; display: flex; justify-content: center; gap: 6px; margin-top: auto; padding-top: 12px; }
     .pc-game .wave-card-pips i { width: 9px; height: 9px; border: 1.5px solid var(--card-accent); transform: rotate(45deg); }
     .pc-game .wave-card-pips i.on { background: var(--card-accent); }
@@ -251,7 +313,7 @@
     @media (prefers-reduced-motion: reduce) { .pc-game #waveBuildButton.can-buy { animation: none; } .pc-game .wave-card { transition: none; } }
     /* Short screens (a 1080p laptop at 150% Windows scaling is 720 px tall): a smaller hand, so the cards
        stay clear of the heading and the button bar. */
-    @media (max-height: 860px) {
+    @container stage (max-height: 860px) {
       .pc-game .wave-panel .card-choices, .pc-game .wave-panel .card-choices.one, .pc-game .wave-panel .card-choices.two, .pc-game .wave-panel .card-choices.four { height: 372px; }
       .pc-game .wave-card { width: 236px; height: 330px; padding-bottom: 14px; }
       .pc-game .wave-card-rarity { margin-top: 12px; }
@@ -263,7 +325,7 @@
       .pc-game .wave-card-text { margin: 8px 16px 0; font-size: .875rem; }
       .pc-game .wave-panel .wave-actions { margin-top: 12px; }
     }
-    @media (max-height: 660px) {
+    @container stage (max-height: 660px) {
       .pc-game .wave-panel .card-choices, .pc-game .wave-panel .card-choices.one, .pc-game .wave-panel .card-choices.two, .pc-game .wave-panel .card-choices.four { height: 318px; }
       .pc-game .wave-card { width: 206px; height: 282px; }
       .pc-game .wave-card-icon, .pc-game .wave-card-icon.pair { height: 98px; }
@@ -276,7 +338,7 @@
     /* The flight hint belongs to combat; during the break it would sit under the button bar. */
     .pc-game:has(#waveOverlay:not(.hidden)) #controlHint { visibility: hidden; }
     /* End run sits in the corner, outside the bar; on narrow screens the bar tightens so they never touch. */
-    @media (max-width: 1500px) {
+    @container stage (max-width: 1500px) {
       .pc-game .wave-panel .wave-actions { gap: 8px; padding: 8px 10px; }
       .pc-game .wave-panel .wave-actions button { padding-left: 14px; padding-right: 14px; font-size: .9375rem; }
       .pc-game #waveBuildButton { margin-left: 6px; }
@@ -298,8 +360,8 @@
     }
 
     .panel {
-      width: min(1080px, 96vw);
-      max-height: 94vh;
+      width: min(1080px, 96cqw);
+      max-height: 94cqh;
       overflow: auto;
       border: 1px solid var(--line);
       border-radius: 8px;
@@ -327,7 +389,7 @@
     h1 {
       margin: 0;
       color: #f4fdff;
-      font: 800 clamp(40px, 6vw, 78px)/.92 ui-monospace, SFMono-Regular, Consolas, monospace;
+      font: 800 clamp(40px, 6cqw, 78px)/.92 ui-monospace, SFMono-Regular, Consolas, monospace;
       letter-spacing: .08em;
       text-transform: uppercase;
       text-shadow: none;
@@ -816,14 +878,14 @@
     .start-wallet b { color: var(--gold); font: 800 1.375rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
 
     .start-title { text-align: center; }
-    .start-title h1 { font-size: clamp(48px, 7.5vh, 74px); line-height: .88; }
+    .start-title h1 { font-size: clamp(48px, 7.5cqh, 74px); line-height: .88; }
 
     .starter-carousel {
       display: grid;
       grid-template-columns: 48px 154px 48px;
       align-items: center;
       gap: 18px;
-      margin: clamp(16px, 3vh, 28px) 0 12px;
+      margin: clamp(16px, 3cqh, 28px) 0 12px;
     }
 
     .carousel-arrow {
@@ -892,7 +954,7 @@
     .starter-nameplate strong { display: block; margin: 7px 0 5px; font: 800 1rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; }
     .starter-nameplate small { color: var(--cyan); font: 700 0.75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .12em; }
 
-    .start-actions { width: min(330px, 86vw); margin-top: 16px; text-align: center; }
+    .start-actions { width: min(330px, 86cqw); margin-top: 16px; text-align: center; }
 
     .play-button {
       width: 100%;
@@ -917,8 +979,8 @@
 
     .hangar-screen {
       position: relative;
-      width: min(860px, 94vw);
-      height: min(720px, 92vh);
+      width: min(860px, 94cqw);
+      height: min(720px, 92cqh);
       display: grid;
       grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
@@ -969,7 +1031,7 @@
     .core-state { color: var(--cyan); font-size: .8125rem; line-height: 1.4; }
     .permanent-tuning { margin-top: 24px; }
     .permanent-tuning summary { cursor: pointer; padding: 12px 0; color: var(--muted); }
-    @media (max-width: 600px) {
+    @container stage (max-width: 600px) {
       .core-picker { grid-template-columns: 1fr; }
       .hangar-tabs .hangar-tab { padding: 14px 6px; letter-spacing: .02em; }
       }
@@ -1240,7 +1302,7 @@
       position: fixed;
       top: 88px;
       left: 50%;
-      width: min(600px, 70vw);
+      width: min(600px, 70cqw);
       transform: translateX(-50%);
       text-align: center;
     }
@@ -1288,8 +1350,8 @@
     }
 
     .build-panel {
-      width: min(1180px, 96vw);
-      height: min(820px, 92vh);
+      width: min(1180px, 96cqw);
+      height: min(820px, 92cqh);
       display: grid;
       grid-template-rows: auto auto minmax(0, 1fr) auto;
       overflow: hidden;
@@ -1535,17 +1597,17 @@
     }
 
     .result-panel {
-      width: min(620px, 94vw);
+      width: min(620px, 94cqw);
       padding: 28px;
       text-align: center;
-      max-height: calc(100dvh - 32px);
+      max-height: calc(100cqh - 32px);
       overscroll-behavior: contain;
     }
 
     .pause-panel {
-      width: min(680px, 94vw);
+      width: min(680px, 94cqw);
       padding: 30px;
-      max-height: 94dvh;
+      max-height: 94cqh;
       overflow-y: auto;
     }
 
@@ -1658,6 +1720,20 @@
     .playtest-data small { margin-top: 4px; color: var(--muted); font-size: 0.75rem; }
     .playtest-data small.error { color: var(--red); }
     .compact-button { min-width: 0; padding: 9px 11px; font-size: 0.75rem; }
+    .save-code-row { display: flex; grid-column: 1 / -1; gap: 10px; }
+    .save-code:has(#loadSaveCodeButton.hidden) #copySaveCodeButton { grid-column: 3; }
+    .save-code-row.hidden { display: none !important; }
+    .save-code-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid rgba(101, 232, 255, .28);
+      border-radius: 8px;
+      background: rgba(2, 8, 20, .72);
+      color: var(--text);
+      font: 0.75rem ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .save-code-row input:focus { border-color: var(--cyan); outline: none; }
 
     .telemetry-result-button {
       margin-top: 14px;
@@ -1804,7 +1880,7 @@
       font: 700 0.75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
     }
 
-    @media (max-height: 760px) {
+    @container stage (max-height: 760px) {
       .menu-panel { padding: 20px; }
       h1 { font-size: 2.875rem; }
       .subtitle { margin: 8px 0 14px; font-size: 0.875rem; }
@@ -1822,7 +1898,7 @@
       .meta-card { min-height: 54px; padding-block: 9px; }
     }
 
-    @media (max-width: 850px) {
+    @container stage (max-width: 850px) {
       .overlay { padding: 10px; }
       .menu-hero { grid-template-columns: 1fr; align-items: start; }
       .mission-card { display: none; }
@@ -1837,7 +1913,7 @@
       .setting-row { grid-template-columns: 1fr 1fr minmax(42px, auto); }
     }
 
-    @media (max-width: 620px) {
+    @container stage (max-width: 620px) {
       .start-screen { padding: 76px 12px 24px; }
       .settings-corner { top: 12px; left: 12px; }
       .start-wallet { top: 14px; right: 12px; }
@@ -1856,7 +1932,7 @@
       .armory-selection .stat-line { grid-column: 1 / -1; justify-content: start; }
       .hangar-screen .meta-card { padding-left: 14px; }
       .hangar-screen .meta-card::before { display: none; }
-      .build-panel { width: 100%; height: calc(100dvh - 16px); }
+      .build-panel { width: 100%; height: calc(100cqh - 16px); }
       .build-header { padding: 12px 14px; }
       .build-header h2 { font-size: 1rem; }
       .build-header .eyebrow, .matter-wallet small { display: none; }
@@ -1905,7 +1981,7 @@
       .playtest-data > div { grid-column: 1 / -1; }
     }
 
-    @media (hover: none) and (pointer: coarse), (max-width: 620px) {
+    @media (hover: none) and (pointer: coarse) {
       #gameCanvas { cursor: default; }
 
       #hud {
@@ -1947,7 +2023,7 @@
 
       #bossHud {
         top: calc(48px + 1.6rem + env(safe-area-inset-top));
-        width: min(460px, calc(100vw - 28px));
+        width: min(460px, calc(100cqw - 28px));
       }
 
       #bossHud strong {
@@ -2093,23 +2169,22 @@
           calc(8px + env(safe-area-inset-left));
       }
 
-      .panel { max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+      .panel { max-height: calc(100cqh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 
       button, select, input { touch-action: manipulation; }
     }
 
-    @media (hover: none) and (pointer: coarse) and (orientation: landscape),
-           (max-width: 620px) and (orientation: landscape) {
+    @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
       .move-joystick { width: 104px; height: 104px; }
       .mobile-build { width: 62px; height: 62px; }
       .mobile-settings { width: 44px; height: 44px; }
-      #bossHud { top: calc(58px + env(safe-area-inset-top)); width: min(440px, 54vw); }
+      #bossHud { top: calc(58px + env(safe-area-inset-top)); width: min(440px, 54cqw); }
       .playtest-data { grid-template-columns: minmax(0, 1fr) auto auto; margin-bottom: 12px; padding: 8px 10px; }
       .compact-button { padding: 8px 9px; }
     }
     .upgrade-ready { border-color: var(--gold) !important; box-shadow: 0 0 0 1px var(--gold); }
     .milestone-upgrade { border-color: var(--gold) !important; }
-    .milestone-panel { display: flex; flex-direction: column; box-sizing: border-box; width: min(640px, calc(100vw - 24px)); max-height: 90dvh; padding: 28px; overflow: hidden; }
+    .milestone-panel { display: flex; flex-direction: column; box-sizing: border-box; width: min(640px, calc(100cqw - 24px)); max-height: 90cqh; padding: 28px; overflow: hidden; }
     .milestone-panel h2 { margin: 8px 0 12px; }
     .milestone-panel p { margin: 0 0 12px; line-height: 1.5; }
     .milestone-copy { min-height: 0; overflow: auto; }
@@ -2164,7 +2239,7 @@
     .build-drag-ghost { position: fixed; left: 0; top: 0; z-index: 100; width: 40px; height: 40px; padding: 5px; border: 2px solid var(--gold); border-radius: 7px; background: #142631; pointer-events: none; transform: translate(-50%, -50%); }
     .upgrade-list { grid-template-columns: minmax(0, 1fr); max-width: 720px; margin-inline: auto; }
     .hangar-tabs { grid-template-columns: repeat(2, minmax(0, 180px)); }
-    @media (max-width: 700px) {
+    @container stage (max-width: 700px) {
       .build-content { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
       .catalog-wrap { max-height: 170px; padding: 6px 8px; min-height: 0; overflow: auto; }
       .catalog-intro { position: static; top: auto; padding: 0; margin: 0; }
@@ -2188,13 +2263,13 @@
       .build-tabs .hangar-tab { min-height: 42px; padding: 8px; }
       .build-upgrade-panel { padding: 10px; }
     }
-    @media (max-width: 700px) {
+    @container stage (max-width: 700px) {
       .milestone-panel .button-row { display: grid; }
       .milestone-panel { padding: 18px; }
       .milestone-copy { font-size: .875rem; }
     }
 
-    .menu-loadout { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: min(390px, 90vw); margin: 28px 0 6px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
+    .menu-loadout { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: min(390px, 90cqw); margin: 28px 0 6px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
     .menu-loadout:hover { border-color: var(--cyan); }
     .menu-loadout small, .menu-loadout strong, #startWeaponRole { display: block; }
     .menu-loadout small { color: var(--muted); font-size: .625rem; letter-spacing: .08em; margin-bottom: 5px; }
@@ -2202,7 +2277,7 @@
     #startWeaponRole { color: var(--muted); font-size: .75rem; margin-top: 4px; }
     .menu-loadout > b { color: var(--cyan); font-size: .75rem; white-space: nowrap; }
     .loadout-glyph { width: 36px; height: 36px; }
-    .hangar-screen { width: min(1040px, 96vw); }
+    .hangar-screen { width: min(1040px, 96cqw); }
     .hangar-section-title { margin: 0 0 12px; }
     .hangar-section-title h3 { margin: 0; font-size: 1rem; }
     .hangar-section-title > span { color: var(--muted); font-size: .75rem; }
@@ -2217,7 +2292,7 @@
     .pick-button.owned:disabled { opacity: 1; color: var(--text); }
     .armory-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
-    .build-panel { width: min(1280px, calc(100vw - 32px)); height: min(820px, 94dvh); grid-template-rows: auto minmax(0, 1fr) auto; padding: 0; }
+    .build-panel { width: min(1280px, calc(100cqw - 32px)); height: min(820px, 94cqh); grid-template-rows: auto minmax(0, 1fr) auto; padding: 0; }
     .build-header, .build-footer { padding: 14px 18px; }
     .build-header h2 { margin: 4px 0 0; font-size: 1.125rem; letter-spacing: .04em; }
     .build-header .eyebrow { font-size: .625rem; margin: 0; }
@@ -2275,13 +2350,13 @@
     .upgrade-option b { color: var(--gold); font-size: .8125rem; }
     .upgrade-delta { color: var(--muted); font-size: .75rem; line-height: 1.4; margin: 5px 0 7px; }
     .build-preview-status { font-size: .6875rem; padding: 8px 10px; }
-    @media (max-width: 1050px) and (min-width: 701px) {
+    @container stage (max-width: 1050px) and (min-width: 701px) {
       .build-content { grid-template-columns: 190px minmax(150px, 1fr) 250px; }
       .catalog-group-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .catalog-card strong { font-size: .75rem; }
     }
-    @media (max-width: 700px) {
-      .build-panel { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+    @container stage (max-width: 700px) {
+      .build-panel { width: calc(100cqw - 16px); height: calc(100cqh - 16px); }
       .build-header, .build-footer { padding: 8px 10px; }
       .build-header .eyebrow { display: none; }
       .build-header h2 { margin: 0; font-size: 1rem; }
@@ -2298,7 +2373,7 @@
       .build-stage { grid-template-rows: minmax(0, 1fr) auto; }
       .build-grid-wrap { padding: 4px; }
       .build-grid-wrap > div { padding: 4px; }
-      .build-inspector { max-height: 42dvh; overflow-y: auto; border-left: 0; border-top: 1px solid var(--line); }
+      .build-inspector { max-height: 42cqh; overflow-y: auto; border-left: 0; border-top: 1px solid var(--line); }
       .build-selection { padding: 8px 10px; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; }
       .build-selection .module-glyph { width: 24px; height: 24px; }
       .build-selection strong { font-size: .75rem; }
@@ -2427,8 +2502,8 @@
 /* The run tree shares Hangar connectors and stays outside the inspector. */
 .build-content { grid-template-rows: minmax(0,1fr) auto; }
 .build-content > .catalog-wrap, .build-content > .build-stage, .build-content > .build-inspector { grid-row: 1; }
-.build-content > .build-upgrade-panel { grid-row: 2; grid-column: 1 / -1; min-height: 0; max-height: min(470px, 52vh); overflow-y: auto; padding: 10px 14px; border-top: 1px solid var(--line); background: #0e1b25; }
-.run-upgrade-track { overflow: auto; max-height: min(380px, 42vh); padding: 16px 8px; min-width: 0; background: #09141e; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; }
+.build-content > .build-upgrade-panel { grid-row: 2; grid-column: 1 / -1; min-height: 0; max-height: min(470px, 52cqh); overflow-y: auto; padding: 10px 14px; border-top: 1px solid var(--line); background: #0e1b25; }
+.run-upgrade-track { overflow: auto; max-height: min(380px, 42cqh); padding: 16px 8px; min-width: 0; background: #09141e; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; }
 .run-tree { min-height: 0; padding: 4px; }
 .run-tree .branch-node { flex-basis: 154px; width: 154px; min-height: 72px; font-size: .75rem; padding: 8px; gap: 4px; }
 .run-tree .branch-node small { font-size: .625rem; line-height: 1.4; }
@@ -2448,7 +2523,7 @@
 .run-upgrade-track .upgrade-option b { padding-top: 5px; }
 .run-upgrade-track .upgrade-max { min-width: 185px; flex-shrink: 0; }
 .upgrade-card .upgrade-lock-help { margin: 5px 0 0; border: 0; padding: 0; }
-@media (max-width: 700px) {
+@container stage (max-width: 700px) {
  .branch-shop-layout { grid-template-columns: minmax(0,1fr); }
  .branch-inspect { border-left: 0; border-top: 1px solid var(--line); }
  .branch-tree-viewport { max-height: 350px; padding: 18px; }
@@ -2464,7 +2539,7 @@
 .branch-node { min-height: 80px; }
 .tree-forks > .tree-lane.is-owned::after { border-color: var(--cyan); }
 
-@media (max-width: 700px) { .run-upgrade-track { max-height: 125px; margin-top: 6px; } }
+@container stage (max-width: 700px) { .run-upgrade-track { max-height: 125px; margin-top: 6px; } }
 
 /* Shared sprite art: selected-state borders and health remain native controls. */
 .module-glyph .module-art, .starter-weapon .module-art { width: 100%; height: 100%; }

@@ -119,7 +119,7 @@ if (!baseline) {
   const training = new api.Game({ training: true });
   training.elapsed = 3600;
   assert.equal(training.spawnEnemy("bulwark", 500, 0).hp, ordinaryStats[0].hp, "Training and range use the same baseline enemies.");
-  assert.deepEqual(bosses.map(boss => boss.hp), [3200, 16000, 42000],
+  assert.deepEqual(bosses.map(boss => boss.hp), [3200, 16000, 56000],
     "The first three bosses keep their stronger encounter HP without a combat-time multiplier.");
   assert.ok(bosses[1].seconds > 10 && bosses[2].seconds > 10,
     "A mature upgraded fleet must face more than a few seconds of later boss combat.");

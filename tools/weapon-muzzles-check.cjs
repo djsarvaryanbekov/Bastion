@@ -7,7 +7,7 @@ const same=(a,b)=>{near(a.x,b.x);near(a.y,b.y);};
 const audit=JSON.parse(fs.readFileSync("module-art-audit.json","utf8"));
 // Independent source-pixel measurements cross-check the imported pivots and scale.
 const sourcePorts={cannon:[[627,310]],missile:[[275,402],[434,402],[820,402],[980,402]],
-  rail:[[627,123]],scatter:[[112,565]],cryo:[[627,183]],laser:[[627,205]],arc:[[627,360]],
+  rail:[[627,123]],scatter:[[112,565]],cryo:[[627,183]],laser:[[627,205]],arc:[[627,360]],swarmArc:[[627,293]],
   flak:[[673,170],[844,170]],ember:[[627,166]],mine:[[627,340]]};
 for(const [type,points]of Object.entries(sourcePorts)) {
   const data=audit[type],sourceFacing=(type==="scatter"?180:-90)*Math.PI/180;

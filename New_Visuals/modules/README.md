@@ -292,6 +292,14 @@ User requested the next weapon after Arc v16. Scatter Array is the remaining ear
 
 `scatter-array-v1.png` preserves the downloaded 1254x1254 RGBA image. `review_scatter.py scatter-array-v1 627 720 500` uniformly scales and positions it above the unchanged platform and swivel mount. The estimated pivot is (627,720); solid radius at preview scale is 310.37px, within the 358px half-cell for every rotation. Real exterior alpha verified. `scatter-array-v1-review.png` shows the assembly, actual 64/32px cell samples enlarged for inspection, grayscale and 45-degree rotation. Three-way silhouette remains distinguishable; minor tonal variation remains. This is a visual candidate for user review, not a production-approved export. No game edits or local creative redraw.
 
+## Whole Swarm candidate — v1, the Arc evolution
+
+Evolution modules need their own picture (user, 2026-12-02 interview). `swarm-arc-v1.svg` and its 1254x1254 RGBA export `swarm-arc-v1.png` were drawn as vector in the Arc v16 language: three equal copper-banded coils round one mint heart, strict top-down, no mount plate baked in. Colors were sampled from `arc-emitter-v16.png`. Drawn locally because ChatGPT in the built-in browser was not signed in; there is no generation chat to continue.
+
+Pivot (627,627), scale 0.00138 of a cell per source pixel, body radius .484 of a cell, so it fits the cell at every rotation. Three layouts were compared (trident, crown, star) in `outputs/experiments/2026-12-04-arc-evolution/art/`; star was kept, trident looked like a figure. Seen in the card, catalog and on the ship at 1920x1080 and 1280x720 at 150%. Candidate only: awaits the user.
+
+2026-12-06: in the main game since build 77, at the user's request, renamed Tempest Emitter («Грозовой излучатель»). The files keep the swarm-arc name.
+
 ## Arc Emitter handoff
 
 Latest candidate is `arc-emitter-v16.png`, superseding the older review notes below. User asked to move on after its displayed proportion review. It points up, with two broad copper bands and a compact separate-looking bearing/cradle; the raw still includes that bearing. Earlier v6-v15 are retained. This handoff records permission to move to the next weapon, not production validation or final layer separation.

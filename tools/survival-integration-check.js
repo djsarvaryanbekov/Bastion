@@ -29,7 +29,7 @@ api.save.campaign.selectedOperation = "sector5-3";
 api.startRun();
 assert.equal(api.current().state, "playing");
 assert.equal(api.ui.startButton.disabled, false);
-assert.equal(Object.keys(api.MODULES).length, 18, "The module catalogue is unchanged");
+assert.equal(Object.keys(api.MODULES).filter(type => !api.MODULES[type].evolvesFrom).length, 18, "The module catalogue is unchanged");
 assert.equal(api.current().nextBossAt, 180);
 
 // Real core modifiers still apply to both starter and newly attached modules.

@@ -21,6 +21,46 @@ Read this first, then `AGENTS.md`, `I18N.md` and `C:\Users\User\.claude\CLAUDE.m
 - Main HTML `outputs/Drift_Bastion_Playtest.html` is rebuilt from the branch (build `2026.10.21-waves-52`). `PLAYTEST_README.txt` updated.
 - Not yet human-playtested: all numbers are provisional.
 
+## Update 2026-12-06 — test builds merged into main (build `2026.12.06-swarm-evolution-77`)
+The user approved the combined test build for the main game ("push this into main") without its menu test button, and asked for a better evolution name.
+- **What is in it** (details, numbers and bot runs in `outputs/experiments/2026-12-06-combined/NOTES.md` and each test's own NOTES):
+  - Smarter swarm (`2026-12-04-swarm-ai`): drone packs cut off, flank or chase; scouts stop and dash; shards chase.
+  - Fast start (`2026-12-05-fast-start`): short waves 1–4, first cards at about 30 s, first boss at about 2 min, boss support in four pushes.
+  - First evolution (`2026-12-04-arc-evolution`): **Tempest Emitter** («Грозовой излучатель»), renamed from Whole Swarm («Вся толпа») on 2026-12-06. Internal ids stay `swarmArc` (module) and `evolveArc` (card). Code in `swarm-lightning.js` and `swarm-lightning-vfx.js`, check `tools/swarm-lightning-check.cjs`.
+  - Enemy toughness in steps after each boss (`waves.js` `stageOf`, `enemyScale`).
+  - Card chances copied from Slay the Spire's card reward (`cards.js` `deal`, the run's `rareOffset`). Research and reasons: `research/card-chances-2026-12-06/choice.md`.
+- **Left out:** the test copies' menu button (`test-arc-hook.js` stays in the experiment folder).
+- **Backup of build 76:** `outputs/experiments/2026-12-06-combined/backup-76/` (the HTML and every source file the merge changed). Before the merge the root sources rebuilt to the build 76 HTML byte for byte.
+- **Checks:** `npm run check`, `npm test`, `npm run test:i18n` (16 languages) pass. `outputs/experiments/2026-12-06-combined/main-77-check.cjs`: a build 76 save loads in 77 unchanged; no test button; no console errors; first break and the wave 5 boss break at 1920×1080 and 1280×720 ×1.5; Tempest Emitter in Build; the name in English and Russian. Screens in `look/main-77/`.
+- Playwright's own Chromium (revision 1234) is missing on this PC: browser scripts take `BOT_CHROMIUM=<ms-playwright>/chromium_headless_shell-1254/chrome-headless-shell-win64/chrome-headless-shell.exe`.
+- Not human-playtested. itch.io still plays build 76. Nothing committed.
+
+## Update 2026-12-02 — save code in Settings (build `2026.12.02-save-code-76`)
+- itch.io test (`research/itch-saves-2026-12-02/itch-save-persistence.cjs`, live embed, close + reopen): browser saves survive in Chrome, Firefox, WebKit; lost only in incognito or with third-party cookies blocked. No accounts/login (user's decision).
+- Settings → "Training, progress & playtest tools" → **SAVE CODE**: Copy puts `BASTION1:` + base64 of the save JSON on the clipboard (falls back to a selected field for Ctrl+C, since the itch iframe has no clipboard-write); Load pastes a code and replaces Fragments/purchases/records. Current device settings are kept. Blocked mid-run.
+
+## Update 2026-11-29 — one scaled stage, boss rework, tougher late waves (build `2026.11.29-stage-bosses-75`)
+Player feedback: the UI did not scale with the window, bosses were "very very weak" and slow, and the run was too easy after wave 10.
+
+**One stage for everything (the scaling fix)**
+- World, HUD and menus are laid out on one fixed **1280×720 stage** (`viewWidth`/`viewHeight` in `game.js` are now constants). `fitStageToWindow()` scales the whole `#pcViewport` to the window with a CSS transform (`--stage-scale`, `--stage-left/top`), snapped to whole device pixels so the canvas stays sharp. Before, the world and the UI were both sized in window pixels, so every window size showed a different amount of world behind the same-size UI, and small windows overlapped (HP readout over the wave title at 1024×576).
+- 1280×720 is the user's own view (1080p screen at 150% Windows scaling). On that setup the new build is element-for-element identical to build 74. On a 100% 1080p screen everything is now 1.5× larger than before; gameplay (spawn distance, camera) is the same for every player.
+- **Rules for future UI work:** author for the 1280×720 stage. Never use `@media` size queries or `vw`/`vh` — use `@container stage (...)` and `cqw`/`cqh` (the stage is the query container). Device queries (`pointer`, `hover`, `prefers-reduced-motion`) stay `@media`. Pointer positions are window pixels: divide by `stageScale` (`stageLength()` in `game.js`) before using them on the stage. The old wide (≥1401 px) layout variants and the phone-width blocks are now inert.
+- Node checks share the harness window in `.artifact_build/runtime-check.js`, now 1280×720 to match the stage.
+- Verification scripts: `outputs/experiments/2026-11-29-ui-scale/` (`geometry.cjs` old-vs-new element diff, `input-check.cjs` steering and Build drag at six window sizes, `shots.cjs`).
+
+**Bosses** (constants `BOSS_*` and the `BOSS_VARIANTS` table in `game.js`; behaviour in `chooseBossAttack` / `beginBossAttack` / `releaseBossAttack` / `updateBoss`)
+- All three: faster (Siege 105→140, Pursuer 108→180, Storm 111→155, +4 per boss defeated up to +24), quicker to turn, and they now circle the ship instead of hovering. Shots are faster (aimed 320→400, rings 185→240/250), volleys come sooner, and damage grows much faster per boss (18/19/21/22 → 26/38/49/61 for bosses 1–4, cap 130). Aimed volleys lead the ship, so flying straight gets hit.
+- Pursuer dash: 640 speed × 0.8 s = 512 units (was 320 × 0.9 = 288), triggers from up to 470 away (was 300), 1.0 s warning, then brakes at the end of its corridor. First module touched takes 2× boss damage at once and the ship is shoved. Below half health every dash is followed by a second, re-aimed dash on a 0.8 s warning.
+- Siege Ring now has a phase two: 5-shot fans and an echo ring between the lanes of each ring. Ring grows 8→14 lanes by the wave-20 fight.
+- Storm Ring: 16 lanes (was 12). Its gap faced the ship on every volley, so a ship that stood still took no damage at all; now only the opening volley does, later ones open the gap three lanes to alternating sides (phase one) or walk it around the boss with an echo ring (phase two).
+- Boss 3 health 42,000 → 56,000 (later bosses follow the same formula: final boss 96,642 → 128,856). Bosses 1 and 2 keep 3,200 and 16,000.
+- Measured (not played): `outputs/experiments/2026-11-29-ui-scale/boss-bench.cjs` (scripted pilots, damage counted) and the existing mature-fleet fixture in `tools/feedback-balance-check.cjs` (a parked 49-tile fleet killed boss 3 in 32 s losing nothing; now 42 s losing 7 modules).
+
+**Waves 11+** (`waves.js` `enemyScale`): enemies toughen about three times faster after wave 10 (+25% HP and +10% damage per wave instead of +8% / +4%). Wave 20: HP ×4.22 (was ×2.52), damage ×2.36 (was ×1.76). Waves 1–10 are unchanged. Why: wave 12 already doubles the spawn rate, which doubles Matter income, so builds outgrew the enemies.
+
+Not human-playtested: all boss and wave numbers are provisional. `npm run check`, `npm test`, `test:browser`, `test:pc`, `test:controls`, `test:training` and the enemy-art browser check pass. Six older browser checks (`survival`, `upgrade-milestones`, `build-interaction`, `ship-ui`, `settings-actions`, `module-art`) already failed on build 74 at the same assertions and are still stale.
+
 ## Update 2026-10-22
 Research is complete: 13 games, with catalogs and notes for each. Added Cobalt Core, Luck be a Landlord, Balatro and DRG: Survivor, and the Backpack Battles catalog (499 rows).
 - Written: `patterns.md`, `proposals.md` (ranked shortlist at the end) and `sources.md`.

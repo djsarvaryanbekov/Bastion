@@ -15,11 +15,12 @@ function seeded(seed) {
 const WEAPONS = ["cannon", "laser", "missile", "scatter", "arc", "rail", "flak", "pulse", "cryo", "mine", "ember", "gravity"];
 const ids = new Set(Cards.CARD_DEFS.map(def => def.id));
 assert.equal(ids.size, Cards.CARD_DEFS.length, "Card ids are unique");
-assert.equal(Cards.CARD_DEFS.length, 39, "20 stat cards plus 10 rule, 4 duo and 5 doctrine cards");
+assert.equal(Cards.CARD_DEFS.length, 40, "20 stat cards plus 10 rule, 4 duo, 5 doctrine and 1 evolution cards");
 const kinds = def => def.kind || "stat";
 assert.equal(Cards.CARD_DEFS.filter(def => kinds(def) === "rule").length, 10);
 assert.equal(Cards.CARD_DEFS.filter(def => kinds(def) === "duo").length, 4);
 assert.equal(Cards.CARD_DEFS.filter(def => kinds(def) === "doctrine").length, 5);
+assert.equal(Cards.CARD_DEFS.filter(def => kinds(def) === "evolution").length, 1);
 
 // Every card renders English text with all placeholders resolved.
 for (const def of Cards.CARD_DEFS) {
@@ -86,18 +87,38 @@ for (let seed = 1; seed <= 2000; seed += 1) {
 }
 assert.ok(familyOnlyOffers / 2000 < .1, "Offers made only of weapon cards stay rare: " + familyOnlyOffers);
 
-// Guaranteed rare slot after boss waves.
-for (let seed = 1; seed <= 200; seed += 1) {
-  const offer = Cards.roll({ wave: 5, picks: [], installed, available, weapons: WEAPONS, guaranteeRare: true, rng: seeded(seed) });
-  const rarities = offer.map(pick => Cards.CARD_DEFS.find(def => def.id === pick.id).rarity);
-  assert.ok(rarities.some(rarity => rarity !== "common"), "Boss rewards include a rare or epic card");
+// Rarity is Slay the Spire's card reward roll: 0-99 plus the hidden offset, below 3 epic, below 40 rare.
+const tierShare = offset => {
+  const share = { epic: 0, rare: 0, common: 0 };
+  for (let value = 0; value < 100; value += 1) share[Cards.rollRarity(offset, () => (value + .5) / 100)] += 1;
+  return share;
+};
+assert.deepEqual(tierShare(Cards.RARE_OFFSET_START), { epic: 0, rare: 35, common: 65 }, "No epic right after an epic");
+assert.deepEqual(tierShare(0), { epic: 3, rare: 37, common: 60 }, "Base odds 3 / 37 / 60");
+assert.deepEqual(tierShare(Cards.RARE_OFFSET_MIN), { epic: 43, rare: 37, common: 20 }, "Epic odds top out at 43%");
+assert.equal(Cards.offsetAfter(0, "common"), -1, "Each common raises the epic chance by 1");
+assert.equal(Cards.offsetAfter(Cards.RARE_OFFSET_MIN, "common"), Cards.RARE_OFFSET_MIN, "...up to the cap");
+assert.equal(Cards.offsetAfter(-17, "rare"), -17, "Rares leave it alone");
+assert.equal(Cards.offsetAfter(-17, "epic"), Cards.RARE_OFFSET_START, "An epic resets it");
+
+// The offset moves card by card through a hand and is handed back for the next one.
+const tierOf = pick => ({ duo: "rare" })[Cards.BY_ID[pick.id].rarity] || Cards.BY_ID[pick.id].rarity;
+for (let seed = 1; seed <= 300; seed += 1) {
+  const dealt = Cards.deal({ picks: [], installed, available, weapons: WEAPONS, rareOffset: -10, rng: seeded(seed) });
+  assert.equal(dealt.rareOffset, dealt.offer.reduce((offset, pick) => Cards.offsetAfter(offset, tierOf(pick)), -10));
+  assert.deepEqual(Cards.roll({ picks: [], installed, available, weapons: WEAPONS, rareOffset: -10, rng: seeded(seed) }), dealt.offer);
 }
 
-// Rarity weights move from early to late values and stay positive.
-const early = Cards.rarityWeights(1);
-const late = Cards.rarityWeights(30);
-assert.deepEqual(early, { common: 75, rare: 22, epic: 3, duo: 22 });
-assert.deepEqual(late, { common: 50, rare: 35, epic: 15, duo: 35 });
+// Boss hands are all epic while epics last, then rare; showing an epic resets the offset.
+const epicShip = ["core", "cannon", "rail", "ember"];
+const rarityOf = pick => Cards.BY_ID[pick.id].rarity;
+for (let seed = 1; seed <= 100; seed += 1) {
+  const boss = Cards.deal({ picks: [], installed: epicShip, available: epicShip, weapons: WEAPONS, weaponCount: 3, boss: true, rareOffset: -20, rng: seeded(seed) });
+  assert.deepEqual(boss.offer.map(rarityOf), ["epic", "epic", "epic"], "Three epics after a boss");
+  assert.equal(boss.rareOffset, Cards.RARE_OFFSET_START);
+  const owned = Cards.deal({ picks: [{ id: "arcSpine" }, { id: "coreConduit" }], installed: epicShip, available: epicShip, weapons: WEAPONS, weaponCount: 3, boss: true, rng: seeded(seed) });
+  assert.deepEqual(owned.offer.map(rarityOf), ["epic", "rare", "rare"], "Once epics run out the boss hand falls back to rare");
+}
 assert.equal(Cards.rerollCost(3, 0), 6);
 assert.equal(Cards.rerollCost(3, 2), 12);
 

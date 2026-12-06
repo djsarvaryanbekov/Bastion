@@ -80,15 +80,17 @@
     var drag = null;
     viewport.addEventListener("pointerdown", function (event) {
       if (event.button !== 0 || event.target.closest("button")) return;
-      drag = { x:event.clientX, y:event.clientY, left:viewport.scrollLeft, top:viewport.scrollTop }; viewport.setPointerCapture(event.pointerId);
+      // The stage is scaled to the window: pointer travel is in window pixels, scroll offsets in layout pixels.
+      var windowPixelsPerLayoutPixel = viewport.getBoundingClientRect().width / viewport.offsetWidth || 1;
+      drag = { x:event.clientX, y:event.clientY, left:viewport.scrollLeft, top:viewport.scrollTop, scale:windowPixelsPerLayoutPixel }; viewport.setPointerCapture(event.pointerId);
     });
-    viewport.addEventListener("pointermove", function (event) { if (drag) { viewport.scrollLeft = drag.left + drag.x - event.clientX; viewport.scrollTop = drag.top + drag.y - event.clientY; } });
+    viewport.addEventListener("pointermove", function (event) { if (drag) { viewport.scrollLeft = drag.left + (drag.x - event.clientX) / drag.scale; viewport.scrollTop = drag.top + (drag.y - event.clientY) / drag.scale; } });
     viewport.addEventListener("pointerup", function () { drag = null; });
     viewport.addEventListener("lostpointercapture", function () { drag = null; });
     select(byId[selectedId] || entries.find(function (entry) { return entry.status === "ready" || entry.status === "unaffordable"; }) || entries[0]);
     if (restoreFocus) selectedEntry.element.focus({preventScroll:true});
     function initialView() {
-      var compact = window.matchMedia && window.matchMedia("(max-width:760px), (hover:none) and (pointer:coarse)").matches;
+      var compact = window.matchMedia && window.matchMedia("(hover:none) and (pointer:coarse)").matches;
       if (compact) {
         // Keep the installed base and its first decision in view before players pan deeper.
         zoom(.78);

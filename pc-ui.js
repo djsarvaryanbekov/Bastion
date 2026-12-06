@@ -121,7 +121,7 @@
   resultPanel.prepend(resultScroll);
   el("resultExportTelemetry").classList.add("hidden");
   var tools = element("aside", "pc-range-panel hidden", '<p class="eyebrow">' + tr("LIVE TEST RANGE") + '</p><h2>' + tr("Systems lab") + '</h2><p class="pc-range-note">' + tr("Free construction · No progression rewards") + '</p><label for="pcRangeModule">' + tr("Module") + '</label><select id="pcRangeModule"></select><label for="pcRangeUpgrade">' + tr("Upgrade configuration") + '</label><select id="pcRangeUpgrade"></select><label for="pcRangeScenario">' + tr("Scenario") + '</label><select id="pcRangeScenario"></select><div id="pcRangeArt"></div><p id="pcRangeDescription"></p><dl id="pcRangeStats"></dl><p id="pcRangeState" role="status"></p><div class="pc-range-actions"></div>'); tools.id = "pcRangePanel"; root.appendChild(tools);
-  Object.keys(api.modules).forEach(function (type) { el("pcRangeModule").add(new Option(api.modules[type].name, type)); });
+  Object.keys(api.modules).filter(function (type) { return !api.modules[type].evolvesFrom; }).forEach(function (type) { el("pcRangeModule").add(new Option(api.modules[type].name, type)); });
   api.rangeScenarios.forEach(function (scenario) { el("pcRangeScenario").add(new Option(scenario.name, scenario.id)); });
   var configs = [];
   function configurations(type) {

@@ -9,6 +9,31 @@ W/S: thrust. A/D: turn. Hold left mouse on the battlefield to follow the cursor;
 release to coast. Weapons fire automatically.
 B: open/resume Build. P or Escape: pause. Escape closes the current layer first.
 
+SMARTER SWARM, FASTER START, FIRST EVOLUTION — 2026.12.06-swarm-evolution-77
+- Enemies hunt smarter: drone packs cut you off, flank or chase you; scouts stop
+  and dash; shards chase. Flying away no longer leaves them behind.
+- Faster start: waves 1-4 are short. The first cards come after about 30
+  seconds and the first boss after about 2 minutes. While a boss lives, its
+  support arrives in four pushes as the boss loses health.
+- Enemies get tougher in steps: right after each boss, then they hold until the
+  next one. Until the first boss, small enemies die to one cannon shot.
+- First evolution: upgrade the Arc Emitter to MAX and the next card hand offers
+  the Tempest Emitter, a new module. Its lightning runs through every enemy
+  nearby, with no jump limit. Passed up, it comes back as an ordinary epic.
+- Card chances follow Slay the Spire's card rewards: every common card dealt
+  makes the next rare or epic more likely, and after each boss the hand holds
+  epic cards (rare ones when no epic is left).
+
+SCALING, BOSSES, LATE WAVES — 2026.11.29-stage-bosses-75
+- The whole game (battlefield, HUD and menus) now scales with the window as one
+  picture. Small windows no longer show overlapping HUD text or cut-off menus,
+  and every screen size shows the same amount of battlefield.
+- Bosses are faster, shoot faster and hit harder. The Pursuer's dash is twice as
+  fast and almost twice as long, and a hit shoves the ship. Below half health
+  each boss gets a stronger second phase. The Storm Ring's safe gap no longer
+  opens on the ship: fly to it.
+- From wave 11 on, enemies get tougher faster.
+
 MISSILE BLAST — 2026.11.13-missile-58
 - Missile Pod explosions are rebuilt after Nova Drift's: a faint red sphere shows
   exactly how far the blast reaches and fades over a second; inside it a white-hot

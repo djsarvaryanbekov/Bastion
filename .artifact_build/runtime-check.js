@@ -23,8 +23,8 @@ function createClassList() {
 function createElement(id) {
   return {
     id,
-    clientWidth: 1920,
-    clientHeight: 1080,
+    clientWidth: 1280,
+    clientHeight: 720,
     classList: createClassList(),
     style: { setProperty(name, value) { this[name] = value; } },
     dataset: {},
@@ -94,8 +94,9 @@ const storage = new Map();
 const sandbox = {
   console,
   document: documentMock,
-  innerWidth: 1920,
-  innerHeight: 1080,
+  // The window matches the game stage (1280x720), so one window pixel is one stage unit in these checks.
+  innerWidth: 1280,
+  innerHeight: 720,
   location: { search: process.env.BALANCE_SECONDS ? "" : "?debug=1" },
   navigator: { userAgent: "Drift Bastion Runtime Check", language: "en", maxTouchPoints: 0, hardwareConcurrency: 4 },
   localStorage: {
@@ -145,6 +146,7 @@ vm.runInNewContext(fs.readFileSync("ship-debris.js", "utf8"), sandbox, { filenam
 vm.runInNewContext(fs.readFileSync("shield-vfx.js", "utf8"), sandbox, { filename: "shield-vfx.js" });
 vm.runInNewContext(fs.readFileSync("fire-vfx.js", "utf8"), sandbox, { filename: "fire-vfx.js" });
 vm.runInNewContext(fs.readFileSync("cold-vfx.js", "utf8"), sandbox, { filename: "cold-vfx.js" });
+vm.runInNewContext(fs.readFileSync("swarm-lightning.js", "utf8"), sandbox, { filename: "swarm-lightning.js" });
 vm.runInNewContext(fs.readFileSync("hud-feedback.js", "utf8"), sandbox, { filename: "hud-feedback.js" });
 vm.runInNewContext(fs.readFileSync("wave-hud.js", "utf8"), sandbox, { filename: "wave-hud.js" });
 vm.runInNewContext(fs.readFileSync("game.js", "utf8"), sandbox, { filename: "game.js" });

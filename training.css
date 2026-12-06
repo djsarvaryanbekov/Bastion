@@ -4,7 +4,7 @@
   z-index: 12;
   top: max(12px, env(safe-area-inset-top));
   left: 50%;
-  width: min(560px, calc(100vw - 24px));
+  width: min(560px, calc(100cqw - 24px));
   transform: translateX(-50%);
   padding: 10px 12px;
   border: 1px solid #416471;
@@ -50,9 +50,9 @@
 .training-active .training-action-target:focus-visible {
   outline-offset: 2px;
 }
-@media (max-width: 700px) {
+@container stage (max-width: 700px) {
   .training-hud,
-  .training-result { top: max(8px, env(safe-area-inset-top)); width: calc(100vw - 16px); padding: 8px 10px; }
+  .training-result { top: max(8px, env(safe-area-inset-top)); width: calc(100cqw - 16px); padding: 8px 10px; }
   .training-main-row,
   .training-detail-row { gap: 8px; }
   .training-action { font-size: .75rem; }

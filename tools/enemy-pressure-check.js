@@ -168,8 +168,13 @@ for (let frame = 0; frame < 120 && chargeProbe.boss.chargeTimer === 0; frame += 
 assert.ok(chargeProbe.boss.chargeTimer > 0, "The advertised charge must actually release.");
 const chargeStart = [chargeProbe.boss.x, chargeProbe.boss.y];
 for (let frame = 0; frame < 120 && chargeProbe.boss.chargeTimer > 0; frame += 1) chargeProbe.updateBoss(chargeProbe.boss, 1 / 30);
-assert.ok(Math.hypot(chargeProbe.boss.x - chargeStart[0], chargeProbe.boss.y - chargeStart[1]) <= 288.001,
-  "The actual dash must not overshoot its previewed 288-unit corridor at frame boundaries.");
+// The corridor drawn during the warning is chargeSpeed × chargeDuration long; the dash is checked against the same product.
+const dashReach = chargeProbe.boss.chargeSpeed * chargeProbe.boss.chargeDuration;
+assert.ok(dashReach >= 500, "The dash must be long enough to cross a ship from anywhere inside its trigger range.");
+assert.ok(Math.hypot(chargeProbe.boss.x - chargeStart[0], chargeProbe.boss.y - chargeStart[1]) <= dashReach + .001,
+  "The actual dash must not overshoot its previewed corridor at frame boundaries.");
+const dashExitSpeed = Math.hypot(chargeProbe.boss.vx, chargeProbe.boss.vy);
+assert.ok(dashExitSpeed < chargeProbe.boss.chargeSpeed * .5, "The boss must brake when the dash ends instead of coasting far past its corridor.");
 assert.deepEqual([chargeProbe.boss.chargeAimX, chargeProbe.boss.chargeAimY], chargeDirection,
   "The charge must not track the player after its telegraph locks.");
 assert.equal(chargeProbe.ship.tiles.get("0,0").hp, coreBeforeCharge,
@@ -194,7 +199,8 @@ stormProbe.projectiles.forEach((projectile) => {
 });
 const lateBoss = createBoss(10001).boss;
 assert.ok(Number.isFinite(lateBoss.hp) && lateBoss.hp <= 100000000);
-assert.ok(lateBoss.shotCount <= 18 && lateBoss.shotDamage <= 72 && lateBoss.speed <= 120);
+// Bounds of the scaling formulas: 22 ring lanes, base damage 26 × 5, fastest boss 180 + 6 × 4.
+assert.ok(lateBoss.shotCount <= 22 && lateBoss.shotDamage <= 130 && lateBoss.speed <= 204);
 
 // Every ordinary type, including heavies, must preserve its stats across run progress.
 const staticProbe = api.create();
@@ -219,7 +225,8 @@ for (const time of [0, 120, 330, 600, 900, 1800, 3600, 1000000]) {
 }
 
 const phaseProbe = createBoss(2);
-phaseProbe.boss.x = -450;
+// Beyond the dash's trigger range (470) but inside attack range (520).
+phaseProbe.boss.x = -500;
 phaseProbe.updateBoss(phaseProbe.boss, 1 / 30);
 assert.equal(phaseProbe.boss.attackPattern, "aimed", "A distant target needs a ranged attack, not an unreachable dash.");
 phaseProbe.boss.x = -250;
@@ -228,10 +235,60 @@ for (const [attackIndex, pattern] of [[0, "charge"], [1, "charge"], [2, "aimed"]
   phaseProbe.boss.attackIndex = attackIndex;
   phaseProbe.boss.attackCharge = 0;
   phaseProbe.boss.fireClock = 0;
+  // Clear any pending chained dash so this checks the pattern choice itself.
+  phaseProbe.boss.chainedDashes = 0;
   phaseProbe.updateBoss(phaseProbe.boss, 1 / 30);
   assert.equal(phaseProbe.boss.attackPattern, pattern);
   assert.equal(phaseProbe.boss.combatPhase, 2);
+  assert.equal(phaseProbe.boss.chainedDashes, pattern === "charge" ? 1 : 0, "Phase two queues one chained dash behind every dash, and none behind a volley.");
 }
+
+// Phase two: the first dash is followed by a second, re-aimed one on a shorter but still visible warning.
+const chainProbe = createBoss(2);
+chainProbe.boss.x = -250;
+chainProbe.boss.hp = chainProbe.boss.maxHp * .49;
+chainProbe.boss.attackIndex = 0;
+chainProbe.updateBoss(chainProbe.boss, 1 / 30);
+assert.equal(chainProbe.boss.attackPattern, "charge");
+let chainFrames = 0;
+while (chainProbe.boss.chargeTimer === 0 && chainFrames++ < 120) chainProbe.updateBoss(chainProbe.boss, 1 / 30);
+while (chainProbe.boss.chargeTimer > 0 && chainFrames++ < 240) chainProbe.updateBoss(chainProbe.boss, 1 / 30);
+// The ship moved while the first dash ran; the chained dash must aim at where it is now.
+// (The first dash rammed and shoved the ship; it is parked again here so the aim has no drift to lead.)
+chainProbe.ship.x = chainProbe.boss.x;
+chainProbe.ship.y = chainProbe.boss.y + 200;
+chainProbe.ship.vx = 0;
+chainProbe.ship.vy = 0;
+chainProbe.updateBoss(chainProbe.boss, 1 / 30);
+assert.equal(chainProbe.boss.attackPattern, "charge", "The chained dash follows the first one directly.");
+assert.ok(chainProbe.boss.attackCharge > 0 && chainProbe.boss.attackChargeMax >= .7 && chainProbe.boss.attackChargeMax < 1,
+  "The chained dash keeps a shorter, still readable warning.");
+assert.ok(chainProbe.boss.chargeAimY > .99, "The chained dash re-aims at the ship's new position.");
+assert.equal(chainProbe.boss.chainedDashes, 0, "Only one dash is chained.");
+// A ship that left the dash's reach gets no chained dash at all.
+const escapeProbe = createBoss(2);
+escapeProbe.boss.x = -250;
+escapeProbe.boss.hp = escapeProbe.boss.maxHp * .49;
+escapeProbe.boss.attackIndex = 0;
+escapeProbe.updateBoss(escapeProbe.boss, 1 / 30);
+let escapeFrames = 0;
+while (escapeProbe.boss.chargeTimer === 0 && escapeFrames++ < 120) escapeProbe.updateBoss(escapeProbe.boss, 1 / 30);
+while (escapeProbe.boss.chargeTimer > 0 && escapeFrames++ < 240) escapeProbe.updateBoss(escapeProbe.boss, 1 / 30);
+escapeProbe.ship.x = escapeProbe.boss.x + 900;
+escapeProbe.updateBoss(escapeProbe.boss, 1 / 30);
+assert.ok(escapeProbe.boss.attackCharge === 0 && escapeProbe.boss.chainedDashes === 0, "No chained dash at a ship beyond its reach.");
+
+// A dash that connects is a hit, not a graze: one burst on the first module touched, and the ship is shoved along.
+const ramProbe = createBoss(2);
+ramProbe.boss.attackIndex = 0;
+ramProbe.updateBoss(ramProbe.boss, 1 / 30);
+const ramCoreBefore = ramProbe.ship.tiles.get("0,0").hp;
+let ramFrames = 0;
+while (ramProbe.ship.tiles.get("0,0").hp === ramCoreBefore && !ramProbe.finished && ramFrames++ < 240) ramProbe.updateBoss(ramProbe.boss, 1 / 30);
+const ramLoss = ramCoreBefore - ramProbe.ship.tiles.get("0,0").hp;
+assert.ok(ramProbe.boss.ramLanded, "A dash through the ship must register its ram.");
+assert.ok(ramLoss >= ramProbe.boss.damage * 2, "The ram must land as one burst of at least twice the boss's damage.");
+assert.ok(ramProbe.ship.vx > 100, "The ram must shove the ship along the dash.");
 stormProbe.boss.hp = stormProbe.boss.maxHp * .49;
 stormProbe.boss.attackCharge = 0;
 stormProbe.boss.fireClock = 0;
